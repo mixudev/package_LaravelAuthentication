@@ -17,24 +17,18 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        php: ['8.2', '8.3', '8.4']
+        php: ['8.2', '8.3', '8.4', '8.5']
         laravel: ['12.*', '13.*']
-        include:
-          # Laravel 13 drops PHP 8.2 support, test with 8.3+ only
+        exclude:
+          # Laravel 13 requires PHP 8.3 or newer.
           - php: '8.2'
             laravel: '13.*'
-            skip: true
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2 (pinned)
-
-      - name: Skip Matrix Entry
-        if: matrix.skip == true
-        run: echo "Skipping PHP ${{ matrix.php }} with Laravel ${{ matrix.laravel }}" && exit 0
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0 (pinned, Node 24)
 
       - name: Setup PHP
-        if: matrix.skip != true
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2.40.0 (pinned)
         with:
           php-version: ${{ matrix.php }}
@@ -42,7 +36,6 @@ jobs:
           coverage: none
 
       - name: Install Locked Dependencies
-        if: matrix.skip != true
         run: |
           major="${{ matrix.laravel }}"
           major="${major%%.*}"
@@ -56,17 +49,13 @@ jobs:
           composer dump-autoload --no-interaction --no-scripts
 
       - name: Validate Composer
-        if: matrix.skip != true
         run: composer validate --strict
 
       - name: Audit Dependencies
-        if: matrix.skip != true
         run: composer audit --format=table
 
       - name: Execute Tests
-        if: matrix.skip != true
         run: vendor/bin/phpunit --testdox
 
       - name: Execute Static Analysis
-        if: matrix.skip != true
         run: vendor/bin/phpstan analyse --no-progress

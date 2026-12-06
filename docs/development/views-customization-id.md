@@ -46,7 +46,7 @@ AUTH_UI_BRAND_TAGLINE="Platform Keamanan Enterprise"
 AUTH_UI_BRAND_BADGE="LIVE SECURE TLS 1.3"
 ```
 
-Atau atur langsung di file [`config/authentication.php`](file:///d:/WEBSITE/PACKAGE/LaravelAuthentication/config/authentication.php):
+Atau atur langsung di file [`config/authentication.php`](../../config/authentication.php):
 
 ```php
 'ui' => [
@@ -138,7 +138,7 @@ AUTH_VIEW_TWO_FACTOR_SETUP=auth.two-factor-setup
 AUTH_VIEW_TWO_FACTOR_CHALLENGE=auth.two-factor-challenge
 ```
 
-Pada [`config/authentication.php`](file:///d:/WEBSITE/PACKAGE/LaravelAuthentication/config/authentication.php):
+Pada [`config/authentication.php`](../../config/authentication.php):
 ```php
 'views' => [
     'login'                => env('AUTH_VIEW_LOGIN', 'auth.login'),
@@ -158,7 +158,7 @@ Pada [`config/authentication.php`](file:///d:/WEBSITE/PACKAGE/LaravelAuthenticat
 ## ⚡ Integrasi Otomatis Tailwind CSS & Alpine.js
 
 * **Instalasi Otomatis Satu Langkah**:
-  Jalankan `php artisan authentication:install` untuk otomatis menginjeksi path views package ke dalam CSS aplikasi host.
+  Jalankan `php artisan authentication:install` untuk mempublikasikan konfigurasi dan migrasi. Untuk mempublikasikan Blade views, jalankan `php artisan vendor:publish --tag=authentication-views`.
 * **Tailwind CSS v4 (`resources/css/app.css`)**:
   ```css
   @import "tailwindcss";

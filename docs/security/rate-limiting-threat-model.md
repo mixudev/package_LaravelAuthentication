@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document defines the threat model, attack scenarios, and architectural invariants for the enterprise-grade multi-layer authentication abuse-resistance system in `mixudev/laravel-authentication`.
+This document defines the threat model, attack scenarios, and architectural invariants for the multi-layer authentication abuse-resistance system in `mixudev/laravel-authentication`.
 
 ## Attack Scenarios
 

@@ -2,7 +2,7 @@
 
 The **`mixudev/laravel-authentication`** package gives you complete flexibility over your authentication user interface. You can:
 1. **Switch Built-in Layout Templates & Themes** (`split` 2-column or `card` centered layout, with `light`, `dark`, or `auto` theme modes).
-2. **Publish & Modify Blade Components** via `php artisan vendor:publish --tag=authentication-views` or `php artisan authentication:install --views`.
+2. **Publish & Modify Blade Components** via `php artisan vendor:publish --tag=authentication-views`. The installer publishes the package configuration and migrations; it does not accept a `--views` option.
 3. **Bring Your Own UI** by mapping package controllers directly to your own custom Blade templates.
 
 ---
@@ -44,7 +44,7 @@ AUTH_UI_BRAND_TAGLINE="Enterprise Security Gateway"
 AUTH_UI_BRAND_BADGE="SYSTEM LIVE // TLS 1.3"
 ```
 
-Or configure directly in [`config/authentication.php`](file:///d:/WEBSITE/PACKAGE/LaravelAuthentication/config/authentication.php):
+Or configure directly in [`config/authentication.php`](../../config/authentication.php):
 ```php
 'ui' => [
     'layout'        => env('AUTH_UI_LAYOUT', 'card'),

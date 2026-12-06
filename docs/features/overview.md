@@ -20,7 +20,7 @@ Package `mixudev/laravel-authentication` dibangun dengan arsitektur **Fail-Close
 12. [Social / OAuth Login (Google & GitHub)](#12-social--oauth-login-google--github)
 13. [Kebijakan Password & Riwayat Password](#13-kebijakan-password--riwayat-password)
 14. [Autentikasi Kunci Sandi (Passkeys / WebAuthn FIDO2)](#14-autentikasi-kunci-sandi-passkeys--webauthn-fido2)
-15. [Optimasi Skala Besar (10M+ Data & Performa Tinggi)](#15-optimasi-skala-besar-10m-data--performa-tinggi)
+15. [Optimasi Skala Besar (Skala Besar & Performa)](#15-optimasi-skala-besar-10m-data--performa-tinggi)
 
 ---
 
@@ -457,7 +457,7 @@ Autentikasi biometrik modern tanpa kata sandi menggunakan sensor perangkat (Touc
 
 ---
 
-## 15. Optimasi Skala Besar (10M+ Data & Performa Tinggi)
+## 15. Optimasi Skala Besar (Skala Besar & Performa)
 
 Didesain untuk menangani beban data puluhan juta baris dengan latensi kueri rendah:
 

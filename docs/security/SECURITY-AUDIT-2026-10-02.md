@@ -9,7 +9,7 @@
 
 ## Executive Summary
 
-This audit evaluates the authentication abuse prevention system against the threat model defined in `docs/security/rate-limiting-threat-model.md`. The system implements Phase 1 of enterprise-grade abuse protection with a typed policy boundary for future expansion.
+This audit evaluates the authentication abuse prevention system against the threat model defined in `docs/security/rate-limiting-threat-model.md`. The system implements Phase 1 of layered abuse protection with a typed policy boundary for future expansion.
 
 **Status**: ⚠️ **PARTIAL IMPLEMENTATION**
 

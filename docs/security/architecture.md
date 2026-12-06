@@ -1,6 +1,6 @@
 # Security Architecture & Threat Mitigations
 
-The package is engineered following zero-trust, fail-closed principles to defend against common authentication attack vectors.
+The package is engineered following fail-closed security principles to defend against common authentication attack vectors.
 
 ---
 

@@ -222,11 +222,14 @@ class InstallCommand extends Command
         } else {
             // ── Step 2: Install Alpine.js via npm ────────────────────────────
             $this->line('  📦 Installing <comment>alpinejs</comment> via npm...');
-            $npmBin  = PHP_OS_FAMILY === 'Windows' ? 'npm.cmd' : 'npm';
-            $result  = 0;
-            $output  = [];
-            $command = escapeshellarg($npmBin) . ' install alpinejs --save-dev --silent 2>&1';
-            exec($command, $output, $result);
+            $npmBin = PHP_OS_FAMILY === 'Windows' ? 'npm.cmd' : 'npm';
+            $nullDevice = PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null';
+            $process = proc_open(
+                [$npmBin, 'install', 'alpinejs', '--save-dev', '--silent'],
+                [1 => ['file', $nullDevice, 'w'], 2 => ['file', $nullDevice, 'w']],
+                $pipes,
+            );
+            $result = $process === false ? 1 : proc_close($process);
 
             if ($result !== 0) {
                 $this->warn('  ⚠ npm install failed. Install manually: <comment>npm install alpinejs --save-dev</comment>');

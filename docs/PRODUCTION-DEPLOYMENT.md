@@ -210,7 +210,7 @@ php artisan queue:monitor auth-audit --max=200
 
 ### 3. Rate Limiting Strategy
 
-**IMPORTANT**: See [Rate Limiting Deployment Guide](./docs/security/rate-limiting-deployment.md) for comprehensive production requirements, fail mode policies, and troubleshooting.
+**IMPORTANT**: See [Rate Limiting Deployment Guide](security/rate-limiting-deployment.md) for comprehensive production requirements, fail mode policies, and troubleshooting.
 
 **Composite (IP + Identifier)** — Best for most cases:
 ```php
@@ -266,7 +266,7 @@ redis-cli SET auth:emergency:disable_rate_limiting 1
 redis-cli --scan --pattern "auth_rl:login:*" | xargs redis-cli DEL
 ```
 
-**See Full Guide**: [docs/security/rate-limiting-deployment.md](./docs/security/rate-limiting-deployment.md)
+**See Full Guide**: [security/rate-limiting-deployment.md](security/rate-limiting-deployment.md)
 - Cache requirements & Redis configuration
 - Trusted proxy setup per platform (AWS, Cloudflare, etc.)
 - Fail mode policy per feature (login, OTP, password reset)
@@ -737,13 +737,13 @@ php --ini
 php -r "$k=openssl_pkey_new(['private_key_type'=>OPENSSL_KEYTYPE_EC,'curve_name'=>'prime256v1']); var_dump($k !== false);"
 ```
 
-Jika `openssl_pkey_new()` gagal dengan `No such process`, set `OPENSSL_CONF` ke konfigurasi OpenSSL yang disertakan XAMPP/PHP, lalu buka terminal baru:
+Jika `openssl_pkey_new()` gagal dengan `No such process`, gunakan konfigurasi OpenSSL XAMPP yang benar. Pada instalasi XAMPP Windows yang dipakai untuk validasi package ini, file yang terbukti kompatibel adalah `C:\\xampp\\apache\\conf\\openssl.cnf`:
 
 ```bat
-setx OPENSSL_CONF "C:\\xampp\\php\\extras\\openssl\\openssl.cnf"
+setx OPENSSL_CONF "C:\\xampp\\apache\\conf\\openssl.cnf"
 ```
 
-Uji ulang setelah terminal baru dibuka. Jangan menonaktifkan validasi WebAuthn atau melewati test kriptografi.
+Tutup dan buka terminal baru, lalu verifikasi `openssl_pkey_new()` menghasilkan `bool(true)`. Jangan memakai path `C:\\xampp\\php\\extras\\openssl\\openssl.cnf` kecuali file itu benar-benar ada dan sudah lulus test EC key; jangan menonaktifkan validasi WebAuthn atau melewati test kriptografi.
 
 ### Trusted Proxy dan Secure Cookie
 

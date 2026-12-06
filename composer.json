@@ -1,6 +1,6 @@
 {
     "name": "mixudev/laravel-authentication",
-    "description": "Production-grade, modular, portable, and secure authentication package for Laravel applications.",
+    "description": "Modular authentication package for Laravel applications.",
     "type": "library",
     "license": "MIT",
     "keywords": [
@@ -10,8 +10,9 @@
         "security",
         "modular",
         "composer-package",
-        "zero-trust",
-        "enterprise"
+        "2fa",
+        "passkey",
+        "webauthn"
     ],
     "authors": [
         {

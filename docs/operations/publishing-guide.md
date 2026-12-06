@@ -6,7 +6,7 @@ Dokumen ini menjelaskan prosedur standar pemeliharaan, pembuatan rilis versi bar
 
 ## 1. Konfigurasi Package & Composer
 
-Pastikan file [`composer.json`](file:///d:/WEBSITE/PACKAGE/LaravelAuthentication/composer.json) memiliki informasi metadata yang valid:
+Pastikan file [`composer.json`](../../composer.json) memiliki informasi metadata yang valid:
 - **Nama Package**: `mixudev/laravel-authentication` (huruf kecil).
 - **Lisensi**: `MIT`
 - **Autoload**: PSR-4 mapping `Vendor\\LaravelAuthentication\\` &rarr; `src/`.
@@ -22,7 +22,7 @@ Ikuti standar **Conventional Commits**:
 - `refactor: <deskripsi>` (Refaktorisasi kode)
 
 ### Alur Rilis Versi Baru:
-1. Update file [`CHANGELOG.md`](file:///d:/WEBSITE/PACKAGE/LaravelAuthentication/CHANGELOG.md) dengan catatan perubahan versi baru.
+1. Update file [`CHANGELOG.md`](../../CHANGELOG.md) dengan catatan perubahan versi baru.
 2. Lakukan validasi dan commit:
    ```bash
    composer validate --strict

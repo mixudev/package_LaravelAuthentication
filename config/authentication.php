@@ -320,6 +320,29 @@ return [
             'invalidate_on_logout'        => true, // Hapus session saat logout
             'session_fixation_protection' => true,
         ],
+
+        /*
+        | Security headers yang dikirim EnsureSessionSecurity ke route auth.
+        | Nilai null atau string kosong berarti header tidak dikirim.
+        | HSTS hanya dikirim pada request HTTPS.
+        */
+        'headers' => [
+            'enabled'              => true,
+            'content_type_options' => 'nosniff',
+            'frame_options'        => 'SAMEORIGIN',
+            'referrer_policy'      => 'no-referrer',
+
+            'hsts' => [
+                'enabled'            => false, // aktifkan hanya jika seluruh trafik sudah HTTPS
+                'max_age'            => 31536000,
+                'include_subdomains' => true,
+                'preload'            => false,
+            ],
+
+            // Contoh ketat: "default-src 'self'; frame-ancestors 'none'".
+            // Hati-hati: CSP ketat dapat memblokir inline style/script pada view bawaan.
+            'content_security_policy' => null,
+        ],
     ],
 
     /*

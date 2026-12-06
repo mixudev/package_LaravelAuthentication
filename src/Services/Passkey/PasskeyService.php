@@ -152,37 +152,44 @@ class PasskeyService
             throw new AuthenticationException((string) __('authentication::messages.passkey_challenge_expired'));
         }
 
-        // Invalidate challenge immediately (single-use anti-replay)
+        try {
+            $response = (array) ($payload['response'] ?? []);
+            $clientDataJSON = (string) ($response['clientDataJSON'] ?? '');
+            $clientDataRaw = WebAuthnHelper::base64UrlDecode($clientDataJSON);
+
+            // Validate before consuming the challenge so recoverable client errors
+            // do not force the user to restart the ceremony.
+            WebAuthnHelper::validateClientData(
+                $clientDataRaw,
+                'webauthn.create',
+                $storedChallenge,
+                $this->getRelyingPartyId()
+            );
+
+            $credentialId = (string) ($payload['id'] ?? $payload['rawId'] ?? '');
+            if (empty($credentialId)) {
+                throw new AuthenticationException((string) __('authentication::messages.passkey_credential_missing'));
+            }
+
+            $rawPublicKey = (string) ($response['publicKey'] ?? $response['attestationObject'] ?? '');
+            if (empty($rawPublicKey)) {
+                throw new AuthenticationException((string) __('authentication::messages.passkey_payload_invalid'));
+            }
+
+            $normalizedPublicKeyPem = WebAuthnHelper::normalizePublicKeyToPem($rawPublicKey);
+            $transports = isset($response['transports']) && is_array($response['transports'])
+                ? $response['transports']
+                : null;
+        } catch (\Throwable $exception) {
+            // Only pre-consumption validation failures may be retried. Keep the
+            // atomic claim while a valid ceremony is being persisted.
+            $this->cache->forget($consumedKey);
+            throw $exception;
+        }
+
+        // Consume before persistence. A valid ceremony is single-use even if the
+        // database write later fails, and concurrent requests cannot both proceed.
         $this->cache->forget($challengeKey);
-
-        $response = (array) ($payload['response'] ?? []);
-        $clientDataJSON = (string) ($response['clientDataJSON'] ?? '');
-        $clientDataRaw = WebAuthnHelper::base64UrlDecode($clientDataJSON);
-
-        // 1. Validate clientDataJSON (ceremony type, challenge, origin)
-        WebAuthnHelper::validateClientData(
-            $clientDataRaw,
-            'webauthn.create',
-            $storedChallenge,
-            $this->getRelyingPartyId()
-        );
-
-        $credentialId = (string) ($payload['id'] ?? $payload['rawId'] ?? '');
-        if (empty($credentialId)) {
-            throw new AuthenticationException((string) __('authentication::messages.passkey_credential_missing'));
-        }
-
-        // 2. Extract and strictly parse/normalize public key
-        $rawPublicKey = (string) ($response['publicKey'] ?? $response['attestationObject'] ?? '');
-        if (empty($rawPublicKey)) {
-            throw new AuthenticationException((string) __('authentication::messages.passkey_payload_invalid'));
-        }
-
-        $normalizedPublicKeyPem = WebAuthnHelper::normalizePublicKeyToPem($rawPublicKey);
-
-        $transports = isset($response['transports']) && is_array($response['transports']) 
-            ? $response['transports'] 
-            : null;
 
         /** @var PasskeyCredential $credential */
         $credential = PasskeyCredential::query()->create([

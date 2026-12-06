@@ -1,4 +1,4 @@
-# Enterprise Authentication Package for Laravel
+# Laravel Authentication for Laravel
 
 [![CI Tests](https://github.com/mixudev/package_LaravelAuthentication/actions/workflows/ci.yml/badge.svg)](https://github.com/mixudev/package_LaravelAuthentication/actions)
 [![Latest Version](https://img.shields.io/github/v/tag/mixudev/package_LaravelAuthentication?label=version&color=blue)](https://github.com/mixudev/package_LaravelAuthentication/releases)
@@ -6,40 +6,32 @@
 [![Laravel Version](https://img.shields.io/badge/laravel-12.x%20%7C%2013.x-FF2D20.svg)](https://laravel.com)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Arsitektur autentikasi enterprise siap produksi, modular, portable, dan aman (*secure-by-default*) untuk aplikasi **Laravel 12.x dan 13.x**. 
+Modular authentication package for Laravel applications. Package metadata allows Laravel 11.x–13.x and PHP 8.2–8.5; the current CI workflow verifies Laravel 12.x–13.x.
 
-Dirancang untuk monolit web, REST API, SPA, maupun arsitektur multi-tenant tanpa perlu modifikasi pada core code aplikasi host.
-
----
-
-## Security Defense Integration
-
-Connect authentication events to enterprise threat detection & SIEM:
-
-```bash
-composer require mixudev/security-defense
-php artisan security-defense:install --with-opaque-path
-php artisan auth:sync
-```
-
-Wires 12 auth events (login, lockout, 2FA, device, password, session) into real-time threat correlation, IP quarantine, and multi-channel alerting. See [integration guide](docs/operations/integration-security-defense.md).
+Dirancang untuk aplikasi web, REST API, SPA, maupun multi-tenant tanpa memodifikasi core code aplikasi host.
 
 ---
 
-## Ringkasan Fitur Utama
+## Optional integrations
+
+An optional integration can connect package events to `mixudev/security-defense`. It is not a required dependency of this package. See [the integration guide](docs/operations/integration-security-defense.md) before installing it.
+
+---
+
+## Features
 
 | Modul & Fitur | Deskripsi Singkat |
 | :--- | :--- |
 | **Passkey (FIDO2 / WebAuthn)** | Login tanpa kata sandi via Touch ID, Face ID, Windows Hello, atau Security Key dengan dukungan autofill *Conditional UI*. |
 | **Multi-Factor Auth (2FA / TOTP)** | Engine TOTP RFC 6238 mandiri (Google Auth, Authy, 1Password), kode pemulihan cadangan, dan fitur *Trust This Device* (30 hari). |
-| **Optimasi Skala 10M+ Data** | *Smart Fast-Path Credential Resolver* dan *Composite Indexing* untuk performa pencarian < 1ms pada tabel puluhan juta baris. |
+| **Optimasi Data Besar** | *Smart Fast-Path Credential Resolver* dan indexing komposit untuk menjaga query autentikasi tetap efisien pada dataset besar. |
 | **Active Session & Device Manager** | Deteksi platform/browser/IP, pencabutan sesi jarak jauh, dan *Logout All Other Devices* dengan konfirmasi password. |
 | **Granular Rate Limiting** | Throttle counter independen per fitur (`login`, `registration`, `otp`, `2fa`, `confirm_password`, `forgot_password`, dan passkey) mencegah cross-feature DoS. |
 | **Adaptive CAPTCHA & Bot Protection** | Cloudflare Turnstile, Google reCAPTCHA v2/v3, dan hCaptcha dengan threshold otomatis (muncul setelah $N$ kali gagal). |
 | **OAuth Social Login** | Autentikasi instan Google dan GitHub dengan layout modern yang sejajar dan responsif. |
 | **Passwordless OTP Email** | Kode verifikasi sekali pakai kriptografis dengan limit percobaan dan auto-expiry. |
 | **Dual UI Template & Dark Mode** | Template `split` (2 kolom) & `card` (kartu minimalis) dengan transisi mulus *light*, *dark*, dan *auto* (OS match). |
-| **100% REST API Ready** | Semua alur autentikasi tersedia dalam format JSON stateless (`/api/v1/auth/*`) dengan token Sanctum. |
+| **API authentication** | API authentication routes are available when the host configures the required API guard and optional Sanctum integration. |
 
 ---
 
@@ -115,6 +107,18 @@ php artisan config:clear
 
 ---
 
+## Konfigurasi
+
+Konfigurasi aktif berada di `config/authentication.php` setelah dipublikasikan. Jangan menyalin default dari README; lihat [Configuration](docs/configuration.md) dan file konfigurasi pada versi package yang terpasang.
+
+---
+
+## Konfigurasi
+
+Konfigurasi aktif berada di `config/authentication.php` setelah dipublikasikan. Jangan menyalin default dari README; lihat [Configuration](docs/configuration.md) dan file konfigurasi pada versi package yang terpasang.
+
+---
+
 ## Ringkasan Konfigurasi (`config/authentication.php`)
 
 ```php
@@ -162,23 +166,45 @@ return [
 
 ---
 
+## Documentation
+
+- [Getting started](docs/getting-started.md)
+- [Configuration](docs/configuration.md)
+- [Features](docs/features.md)
+- [Passkeys / WebAuthn](docs/passkeys.md)
+- [API reference](docs/api.md)
+- [Customization](docs/customization.md)
+- [Operations](docs/operations.md)
+- [Security](docs/security.md)
+- [Documentation index](docs/index.md)
+
+Historical reports and planning documents are retained under [`docs/archive/`](docs/archive/README.md). They are not the current API or security contract.
+
+## Development checks
+
+```bash
+composer validate --strict
+composer audit
+vendor/bin/phpunit
+vendor/bin/phpstan analyse
+```
+
+Passkey tests require working OpenSSL EC key generation. Cryptographic prerequisites must fail tests when unavailable; they are not silently skipped.
+
 ## Pusat Dokumentasi Lengkap (`docs/`)
 
 Dokumentasi teknis mendalam telah disusun rapi di dalam direktori [`docs/`](docs/index.md):
 
-* [**1. Instalasi & Setup Lengkap**](docs/getting-started/installation.md) — composer → publish → migrate → Tailwind → verifikasi
-* [**2. Prerequisites & API Keys**](docs/getting-started/prerequisites.md) — kredensial CAPTCHA, OAuth, SMTP + checklist produksi
-* [**3. Mode Modul Mandiri (Single-Folder)**](docs/getting-started/modular-installation.md)
-* [**4. Penjelasan Lengkap Fitur & Saklar Konfigurasi**](docs/features/overview.md)
-* [**5. Passkey FIDO2 / WebAuthn**](docs/features/passkey.md)
-* [**6. Custom Controller Guide**](docs/development/custom-controller-guide.md)
-* [**7. Custom Authentication Strategies**](docs/development/custom-strategies.md)
-* [**8. Events & Listeners**](docs/development/events-and-listeners.md)
-* [**9. Kustomisasi Tampilan (Blade UI)**](docs/development/views-customization.md) / [Bahasa Indonesia](docs/development/views-customization-id.md)
-* [**10. Katalog Lengkap REST API + Sitemap 49 Rute**](docs/api/api-reference.md)
-* [**11. Keamanan & Mitigasi Ancaman Siber**](docs/security/architecture.md)
-* [**12. Hardening Notes (SA-01..SA-13)**](docs/security/hardening-notes.md)
-* [**13. Panduan Rilis & Standar Versioning**](docs/operations/publishing-guide.md)
+* [**Getting started**](docs/getting-started.md)
+* [**Configuration**](docs/configuration.md)
+* [**Features**](docs/features.md)
+* [**Passkeys / WebAuthn**](docs/passkeys.md)
+* [**API reference**](docs/api.md)
+* [**Customization**](docs/customization.md)
+* [**Operations**](docs/operations.md)
+* [**Security**](docs/security.md)
+
+Historical reports remain in [`docs/archive/`](docs/archive/README.md); they are not the current contract.
 
 ---
 
@@ -199,6 +225,15 @@ vendor/bin/phpstan analyse
 ```
 
 ---
+
+## Kontribusi dan keamanan
+
+- [Panduan kontribusi](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [Security Policy](SECURITY.md)
+- [Dokumentasi lengkap](docs/index.md)
+
+Laporan kerentanan jangan dibuat sebagai issue publik. Gunakan prosedur pada [Security Policy](SECURITY.md).
 
 ## Lisensi
 

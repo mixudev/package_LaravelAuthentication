@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to `vendor/laravel-authentication` will be documented in this file.
+All notable changes to `mixudev/laravel-authentication` will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security and Documentation
 
-- Hardening audit completed: 476 PHPUnit tests pass, with 9 passkey cryptography tests requiring a working PHP OpenSSL EC configuration.
+- Latest local verification: 479 PHPUnit tests pass, with 9 environment-dependent tests skipped; PHPStan Level 8 and Composer audit are clean.
 - Pending 2FA tokens use atomic one-time claims; passkey sign counters update under a row lock; passkey registration requires recent password confirmation.
 - Account lockout creation retries after PostgreSQL unique-constraint races; UUID/ULID login-history identifiers remain strings.
 - Password confirmation rate limiting is scoped to user and IP, and stateless confirmation requires a bearer token before password validation.
@@ -512,7 +512,7 @@ Total: 138 tests, 381 assertions, PHPStan level 8 bersih.
   - WebAuthn registration and assertion DTOs (`PasskeyCreationOptions`, `PasskeyRequestOptions`, `PasskeyAssertion`).
   - Seamless WebAuthn Conditional UI / Autofill support in browser login flows.
   - Dedicated Passkey Blade component (`<x-authentication::security.passkey-button />`) and user device management in session security dashboard.
-- **Massive-Scale Database Query & Index Optimization (10M+ Rows)**:
+- **Massive-Scale Database Query & Index Optimization (large datasets Rows)**:
   - High-performance composite indexes on `authentication_attempts` (`idx_attempts_id_time`, `idx_attempts_ip_time`, `idx_attempts_status_time`).
   - Composite indexes on `authentication_login_histories` (`idx_histories_user_login`, `idx_histories_user_logout`).
   - Composite indexes on `authentication_devices` (`idx_devices_user_last_seen`).

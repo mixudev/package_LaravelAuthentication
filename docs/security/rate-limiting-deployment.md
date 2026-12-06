@@ -9,7 +9,7 @@
 
 ## Overview
 
-This guide covers production deployment of the enterprise-grade multi-layer rate limiting system. Rate limiting protects authentication endpoints from credential stuffing, brute force, account enumeration, and distributed abuse attacks.
+This guide covers production deployment of the multi-layer rate limiting system. Rate limiting protects authentication endpoints from credential stuffing, brute force, account enumeration, and distributed abuse attacks.
 
 **Critical Requirements**:
 - Redis or equivalent atomic cache store (mandatory for multi-worker deployments)

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vendor\LaravelAuthentication\Tests\Feature;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Vendor\LaravelAuthentication\Models\PasskeyCredential;
 use Vendor\LaravelAuthentication\Services\Passkey\PasskeyService;
@@ -39,6 +40,35 @@ class PasskeyAuthenticationTest extends TestCase
         $this->assertEquals('none', $options->attestation);
     }
 
+    public function test_malformed_registration_can_retry_same_challenge(): void
+    {
+        $options = $this->passkeyService->generateCreationOptions($this->user);
+        $challenge = $options->challenge;
+
+        // This regression only needs a syntactically valid public-key payload;
+        // clientDataJSON fails first and must leave the challenge retryable.
+        $payload = [
+            'id'       => 'retry-credential-' . bin2hex(random_bytes(4)),
+            'rawId'    => 'retry-credential',
+            'type'     => 'public-key',
+            'response' => [
+                'clientDataJSON' => 'not-json',
+                'publicKey'      => WebAuthnHelper::base64UrlEncode('invalid-public-key'),
+            ],
+        ];
+
+        try {
+            $this->passkeyService->registerPasskey($this->user, $payload);
+            $this->fail('Malformed client data must be rejected.');
+        } catch (\Throwable) {
+            // The malformed attempt must release its claim and preserve the challenge.
+        }
+
+        $challengeKey = 'passkey_reg_challenge:' . $this->user->getAuthIdentifier();
+        $this->assertSame($challenge, Cache::get($challengeKey));
+        $this->assertNull(Cache::get($challengeKey . ':consumed'));
+    }
+
     public function test_registers_and_authenticates_passkey_successfully(): void
     {
         // 1. Generate creation options
@@ -50,9 +80,7 @@ class PasskeyAuthenticationTest extends TestCase
             'curve_name'       => 'prime256v1',
             'private_key_type' => OPENSSL_KEYTYPE_EC,
         ]);
-        if ($ecKey === false) {
-            $this->markTestSkipped('OpenSSL EC key generation is unavailable in this PHP environment.');
-        }
+        $this->assertNotFalse($ecKey, 'OpenSSL EC key generation is required for passkey verification tests. Check OPENSSL_CONF and the OpenSSL installation.');
         $details = openssl_pkey_get_details($ecKey);
         $this->assertIsArray($details);
         $publicKeyPem = $details['key'];
@@ -128,9 +156,7 @@ class PasskeyAuthenticationTest extends TestCase
     public function test_can_list_and_delete_passkeys(): void
     {
         $ecKey = openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
-        if ($ecKey === false) {
-            $this->markTestSkipped('OpenSSL EC key generation is unavailable in this PHP environment.');
-        }
+        $this->assertNotFalse($ecKey, 'OpenSSL EC key generation is required for passkey verification tests. Check OPENSSL_CONF and the OpenSSL installation.');
         $details = openssl_pkey_get_details($ecKey);
         $this->assertIsArray($details);
 

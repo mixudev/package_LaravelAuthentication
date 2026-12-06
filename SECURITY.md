@@ -2,23 +2,33 @@
 
 ## Supported Versions
 
-We actively provide security patches for the following versions:
+Security fixes are provided for the latest supported major release.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 1.x     | :white_check_mark: |
-| < 1.0   | :x:                |
+| Version | Supported |
+| --- | --- |
+| `1.x` | Yes |
+| `< 1.0` | No |
 
 ## Reporting a Vulnerability
 
-We take the security of this authentication package very seriously. If you discover a security vulnerability within `vendor/laravel-authentication`, please follow responsible disclosure practices:
+Do not open a public GitHub issue for security vulnerabilities.
 
-1. **Do NOT open a public GitHub issue.**
-2. Send an email to `[EMAIL_ADDRESS]` describing the vulnerability.
-3. Include detailed steps to reproduce, sample payloads, and the affected package/Laravel/PHP versions.
-4. Allow up to 48 hours for our security team to acknowledge your report.
+Use **GitHub Security Advisories** to submit a private report:
 
-## Vulnerability Handling SLA
-- **Triage & Initial Response**: Within 48 hours.
-- **Remediation & Patch Development**: Within 7 business days for Critical / High severity issues.
-- **Security Release**: Tagged patch release with CVE assignment if applicable.
+<https://github.com/mixudev/package_LaravelAuthentication/security/advisories/new>
+
+If private advisories are unavailable, contact the repository maintainer through
+<https://github.com/mixudev> and include:
+
+- affected package, PHP, and Laravel versions;
+- impact and severity assessment;
+- a minimal reproduction or proof of concept;
+- the smallest safe mitigation, if known.
+
+Do not include production credentials, personal data, or unredacted secrets.
+
+## Response Targets
+
+- Initial acknowledgement: within 48 hours.
+- Critical/high triage: within 7 business days.
+- Fixes are released after validation and coordinated disclosure where practical.

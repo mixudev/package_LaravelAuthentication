@@ -114,7 +114,7 @@ Whenever making changes to this codebase:
    - `docs: <description>` (Documentation update)
    - `refactor: <description>` (Code refactoring)
    - `feat!: <description>` (Breaking change)
-2. Update [`CHANGELOG.md`](file:///d:/WEBSITE/PACKAGE/LaravelAuthentication/CHANGELOG.md) under the appropriate version header.
+2. Update [`CHANGELOG.md`](CHANGELOG.md) under the appropriate version header.
 3. If creating a new release:
    - Create a SemVer tag (e.g. `v1.0.1`, `v1.1.0`).
    - Push both branch and tags:
