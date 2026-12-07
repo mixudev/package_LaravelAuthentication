@@ -1,13 +1,59 @@
+# Composer dependencies and generated package metadata
 /vendor/
-/.phpunit.cache/
-/.phpstan.cache/
-/.idea/
-/.vscode/
-.phpunit.result.cache
-*.log
+**/vendor/
 composer.lock
+composer.*.lock
+composer.*.json.bak
+composer.*.lock.bak
+
+# PHPUnit, coverage, static analysis and test output
+/.phpunit.cache/
+/.phpunit.result.cache
+.phpunit.result.cache
+/.php-cs-fixer.cache
+/.phpstan.cache/
+.phpstan.neon.bak
+/coverage/
+
+# Local environment and application state
+.env
+.env.*
+!.env.example
+/storage/*.key
+/storage/logs/
+/storage/framework/cache/
+/storage/framework/sessions/
+/storage/framework/testing/
+/storage/framework/views/
+/bootstrap/cache/
+/journal/
+
+# IDE and editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Local agent/tool state
+.hermes/
+.kiro/
+.opencode/
+
+# Temporary, backup and generated files
+*.log
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
 .DS_Store
 Thumbs.db
-/journal/
-.hermes/
+desktop.ini
+
+# Project-specific generated test helper
 tests/_qrlong_gen.php
+tests/**/TmpDebugTest.php
+
+# CI-local dependency installation
+.github/ci/vendor/

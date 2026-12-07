@@ -20,8 +20,7 @@ class QrGeneratorEnvTest extends TestCase
 
         $this->assertStringStartsWith('data:image/png;base64,', $uri);
         $png = base64_decode(substr($uri, strlen('data:image/png;base64,')));
-        $this->assertSame("\x89PNG
-\n\x1a\n", substr($png, 0, 8));
+        $this->assertSame("\x89PNG\x0D\x0A\x1A\x0A", substr($png, 0, 8));
 
         $tempFile = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'qr_test_' . uniqid('', true) . '.png';
         try {

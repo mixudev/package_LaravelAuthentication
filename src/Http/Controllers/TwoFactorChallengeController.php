@@ -111,7 +111,9 @@ class TwoFactorChallengeController extends Controller
         ]);
 
         // SECURITY: Never flash sensitive code values to old input.
-        $request->flashExcept(['code', 'recovery_code']);
+        if ($request->hasSession()) {
+            $request->flashExcept(['code', 'recovery_code']);
+        }
 
         $hasTotp = $request->filled('code');
         $hasRecovery = $request->filled('recovery_code');
