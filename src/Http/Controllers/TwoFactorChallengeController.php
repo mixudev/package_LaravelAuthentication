@@ -20,14 +20,18 @@ use Vendor\LaravelAuthentication\Events\LoginSucceeded;
 use Vendor\LaravelAuthentication\Services\Session\DeviceTrustService;
 use Vendor\LaravelAuthentication\Services\Session\NewDeviceDetectionService;
 use Vendor\LaravelAuthentication\Services\Session\SessionSecurityService;
+use Vendor\LaravelAuthentication\Services\TwoFactor\TwoFactorLockoutService;
 use Vendor\LaravelAuthentication\Services\TwoFactor\TwoFactorService;
 use Vendor\LaravelAuthentication\Support\AuthenticationConfig;
 use Vendor\LaravelAuthentication\Support\RouteConfig;
 use Vendor\LaravelAuthentication\Support\SafeUserPresenter;
+use Vendor\LaravelAuthentication\Support\ThrottleMessage;
 use Vendor\LaravelAuthentication\Support\TwoFactorPendingToken;
 
 class TwoFactorChallengeController extends Controller
 {
+    private readonly TwoFactorLockoutService $twoFactorLockout;
+
     public function __construct(
         private readonly TwoFactorService $twoFactorService,
         private readonly DeviceTrustService $deviceTrustService,
@@ -35,8 +39,11 @@ class TwoFactorChallengeController extends Controller
         private readonly FeatureRateLimiterInterface $rateLimiter,
         private readonly SessionSecurityService $sessionSecurity,
         private readonly TokenManagerInterface $tokenService,
-        private readonly AuthenticationConfig $config
-    ) {}
+        private readonly AuthenticationConfig $config,
+        ?TwoFactorLockoutService $twoFactorLockout = null
+    ) {
+        $this->twoFactorLockout = $twoFactorLockout ?? app(TwoFactorLockoutService::class);
+    }
 
     public function show(Request $request): HttpResponse|JsonResponse|RedirectResponse
     {
@@ -147,11 +154,44 @@ class TwoFactorChallengeController extends Controller
         }
 
         $ip = \Vendor\LaravelAuthentication\Support\ClientIpResolver::resolve($request);
+        $context = AuthenticationContext::fromRequest($request, $this->config->getGuard());
+        $resolvedUserId = is_int($userId) || is_string($userId) ? $userId : (string) $user->getAuthIdentifier();
 
-        if ($this->rateLimiter->tooManyAttempts('two_factor', (string) $userId, $ip)) {
-            $seconds = $this->rateLimiter->availableIn('two_factor', (string) $userId, $ip);
+        if ($this->twoFactorLockout->isLocked($resolvedUserId)) {
+            if ($usedPendingToken !== null) {
+                app(TwoFactorPendingToken::class)->invalidateAllForUser($resolvedUserId);
+            }
+            if ($request->hasSession()) {
+                $request->session()->forget('auth.2fa.user_id');
+            }
+            $request->request->remove('code');
+            $request->request->remove('recovery_code');
+
+            $seconds = $this->twoFactorLockout->availableIn($resolvedUserId, $context->clientId);
             throw ValidationException::withMessages([
-                $fieldName => [(string) __('authentication::messages.throttle_error', ['seconds' => $seconds])],
+                $fieldName => [ThrottleMessage::forSeconds($seconds)],
+            ]);
+        }
+
+        $compositeThrottled = $this->rateLimiter->tooManyAttempts('two_factor', (string) $resolvedUserId, $ip, $context->clientId);
+        $userThrottled = $this->twoFactorLockout->isRateLimited($resolvedUserId, $context->clientId);
+
+        if ($compositeThrottled || $userThrottled) {
+            $lockedNow = $this->twoFactorLockout->recordThrottledAttempt($user, $context);
+            if ($lockedNow && $request->hasSession()) {
+                $request->session()->forget('auth.2fa.user_id');
+            } elseif ($usedPendingToken !== null && !$lockedNow) {
+                app(TwoFactorPendingToken::class)->release($usedPendingToken);
+            }
+            $request->request->remove('code');
+            $request->request->remove('recovery_code');
+
+            $seconds = max(
+                $compositeThrottled ? $this->rateLimiter->availableIn('two_factor', (string) $resolvedUserId, $ip, $context->clientId) : 0,
+                $userThrottled ? $this->twoFactorLockout->availableIn($resolvedUserId, $context->clientId) : 0
+            );
+            throw ValidationException::withMessages([
+                $fieldName => [ThrottleMessage::forSeconds(max(1, $seconds))],
             ]);
         }
 
@@ -160,7 +200,11 @@ class TwoFactorChallengeController extends Controller
                 app(TwoFactorPendingToken::class)->release($usedPendingToken);
             }
 
-            $this->rateLimiter->hit('two_factor', (string) $userId, $ip);
+            $this->rateLimiter->hit('two_factor', (string) $resolvedUserId, $ip, $context->clientId);
+            $lockedNow = $this->twoFactorLockout->recordFailure($user, $context);
+            if ($lockedNow && $request->hasSession()) {
+                $request->session()->forget('auth.2fa.user_id');
+            }
 
             // Flash mode marker so failed attempt returns to the same input mode.
             // Remove secret fields before Laravel's exception handler flashes input.
@@ -175,7 +219,8 @@ class TwoFactorChallengeController extends Controller
             ]);
         }
 
-        $this->rateLimiter->clear('two_factor', (string) $userId, $ip);
+        $this->rateLimiter->clear('two_factor', (string) $resolvedUserId, $ip, $context->clientId);
+        $this->twoFactorLockout->clearFailures($resolvedUserId, $context->clientId);
 
         // Invalidate session slot
         if ($request->hasSession()) {

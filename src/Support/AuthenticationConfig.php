@@ -53,6 +53,8 @@ final class AuthenticationConfig
             'devices'            => 'authentication_devices',
             'sessions'           => 'authentication_sessions',
             'passkeys'           => 'authentication_passkeys',
+            'lockouts'           => 'authentication_account_lockouts',
+            'social_identities'  => 'authentication_social_identities',
         ];
 
         $fallback = $default ?: ($defaultMap[$key] ?? "authentication_{$key}");
@@ -93,6 +95,8 @@ final class AuthenticationConfig
             'devices'            => 'authentication_devices',
             'sessions'           => 'authentication_sessions',
             'passkeys'           => 'authentication_passkeys',
+            'lockouts'           => 'authentication_account_lockouts',
+            'social_identities'  => 'authentication_social_identities',
         ];
 
         $fallback = $default ?: ($defaultMap[$key] ?? "authentication_{$key}");
@@ -309,6 +313,21 @@ final class AuthenticationConfig
         return (bool) $this->config->get('authentication.features.registration.auto_login_on_register', true);
     }
 
+    public function isEmailVerificationRequired(): bool
+    {
+        return (bool) $this->config->get('authentication.features.registration.require_email_verify', true);
+    }
+
+    public function isRegistrationVerificationEmailEnabled(): bool
+    {
+        return (bool) $this->config->get('authentication.features.registration.verification_email', true);
+    }
+
+    public function getEmailVerificationTtlMinutes(): int
+    {
+        return max(1, (int) $this->config->get('authentication.features.registration.verification_ttl_minutes', 60));
+    }
+
     public function isForgotPasswordEnabled(): bool
     {
         return (bool) $this->config->get('authentication.features.forgot_password.enabled', true);
@@ -344,10 +363,71 @@ final class AuthenticationConfig
         return (string) $this->config->get('authentication.features.otp.type', 'numeric');
     }
 
+    /**
+     * @return array{domain: array{max: int, window_minutes: int}, global: array{max: int, window_minutes: int}, cache_store: ?string}
+     */
+    public function getOtpSendBudgets(): array
+    {
+        $raw = (array) $this->config->get('authentication.features.otp.send_budgets', []);
+        $domain = is_array($raw['domain'] ?? null) ? $raw['domain'] : [];
+        $global = is_array($raw['global'] ?? null) ? $raw['global'] : [];
+        $store = $raw['cache_store'] ?? null;
+
+        return [
+            'domain' => [
+                'max'            => max(0, (int) ($domain['max'] ?? 50)),
+                'window_minutes' => max(1, (int) ($domain['window_minutes'] ?? 5)),
+            ],
+            'global' => [
+                'max'            => max(0, (int) ($global['max'] ?? 500)),
+                'window_minutes' => max(1, (int) ($global['window_minutes'] ?? 5)),
+            ],
+            'cache_store' => is_string($store) && $store !== '' ? $store : null,
+        ];
+    }
+
     // Two-Factor Authentication (2FA / TOTP)
     public function isTwoFactorEnabled(): bool
     {
         return (bool) $this->config->get('authentication.features.two_factor.enabled', false);
+    }
+
+    public function isTwoFactorIdentifierRateLimitEnabled(): bool
+    {
+        return (bool) $this->config->get('authentication.features.two_factor.identifier_global_rate_limit', true);
+    }
+
+    public function getTwoFactorUserFailureMaxAttempts(): int
+    {
+        return max(1, (int) $this->config->get('authentication.features.two_factor.user_failure_max_attempts', 5));
+    }
+
+    public function getTwoFactorUserFailureDecayMinutes(): int
+    {
+        return max(1, (int) $this->config->get('authentication.features.two_factor.user_failure_decay_minutes', 15));
+    }
+
+    public function getTwoFactorLockoutThreshold(): int
+    {
+        return max(
+            $this->getTwoFactorUserFailureMaxAttempts(),
+            (int) $this->config->get('authentication.features.two_factor.lockout_threshold', 10)
+        );
+    }
+
+    public function getTwoFactorLockoutMinutes(): int
+    {
+        return max(1, (int) $this->config->get('authentication.features.two_factor.lockout_minutes', 15));
+    }
+
+    public function getTwoFactorLockoutEscalationFactor(): int
+    {
+        return max(1, (int) $this->config->get('authentication.features.two_factor.lockout_escalation_factor', 2));
+    }
+
+    public function getTwoFactorLockoutMaxMinutes(): int
+    {
+        return max(1, (int) $this->config->get('authentication.features.two_factor.lockout_max_minutes', 1440));
     }
 
     public function getTwoFactorDigits(): int
@@ -464,6 +544,21 @@ final class AuthenticationConfig
     public function isSocialAutoRegisterEnabled(): bool
     {
         return (bool) $this->config->get('authentication.features.social.auto_register', true);
+    }
+
+    public function doesSocialLinkRequireVerifiedLocalEmail(): bool
+    {
+        return (bool) $this->config->get('authentication.features.social.link_requires_verified_local_email', true);
+    }
+
+    public function isSocialExplicitLinkFlowEnabled(): bool
+    {
+        return (bool) $this->config->get('authentication.features.social.explicit_link_flow', true);
+    }
+
+    public function getSocialLinkTokenTtlMinutes(): int
+    {
+        return max(1, (int) $this->config->get('authentication.features.social.link_token_ttl_minutes', 30));
     }
 
     public function isSocialProviderEnabled(string $provider): bool

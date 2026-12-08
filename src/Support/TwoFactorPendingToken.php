@@ -34,6 +34,8 @@ final class TwoFactorPendingToken
      */
     private const CACHE_PREFIX = '2fa.pending.';
 
+    private const USER_INDEX_PREFIX = '2fa.pending.user.';
+
     public function __construct(
         private readonly CacheRepository $cache
     ) {}
@@ -48,6 +50,14 @@ final class TwoFactorPendingToken
 
         $key = $this->keyFor($token);
         $this->cache->put($key, $userId, now()->addMinutes($ttlMinutes));
+
+        if ($ttlMinutes > 0) {
+            $userIndexKey = $this->userIndexKey($userId);
+            $activeKeys = $this->cache->get($userIndexKey, []);
+            $activeKeys = is_array($activeKeys) ? $activeKeys : [];
+            $activeKeys[$key] = true;
+            $this->cache->put($userIndexKey, $activeKeys, now()->addMinutes($ttlMinutes + 1));
+        }
 
         return $token;
     }
@@ -97,8 +107,33 @@ final class TwoFactorPendingToken
         $this->cache->forget($this->keyFor($token));
     }
 
+    /**
+     * Revoke every outstanding pending token issued for the given user.
+     */
+    public function invalidateAllForUser(int|string $userId): void
+    {
+        $userIndexKey = $this->userIndexKey($userId);
+        $activeKeys = $this->cache->get($userIndexKey, []);
+
+        if (is_array($activeKeys)) {
+            foreach (array_keys($activeKeys) as $tokenKey) {
+                if (is_string($tokenKey) && $tokenKey !== '') {
+                    $this->cache->forget($tokenKey);
+                    $this->cache->forget($tokenKey . ':consumed');
+                }
+            }
+        }
+
+        $this->cache->forget($userIndexKey);
+    }
+
     public function keyFor(#[SensitiveParameter] string $token): string
     {
         return self::CACHE_PREFIX . hash('sha256', $token);
+    }
+
+    private function userIndexKey(int|string $userId): string
+    {
+        return self::USER_INDEX_PREFIX . hash('sha256', (string) $userId);
     }
 }

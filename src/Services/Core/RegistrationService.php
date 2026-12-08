@@ -9,6 +9,8 @@ use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
 use Vendor\LaravelAuthentication\Contracts\AuditLoggerInterface;
 use Vendor\LaravelAuthentication\Contracts\FeatureRateLimiterInterface;
 use Vendor\LaravelAuthentication\Contracts\PasswordHistoryRepositoryInterface;
@@ -19,8 +21,10 @@ use Vendor\LaravelAuthentication\Enums\SecurityEventType;
 use Vendor\LaravelAuthentication\Events\UserRegistered;
 use Vendor\LaravelAuthentication\Exceptions\AuthenticationException;
 use Vendor\LaravelAuthentication\Exceptions\AuthenticationThrottledException;
+use Vendor\LaravelAuthentication\Mail\EmailVerificationMail;
 use Vendor\LaravelAuthentication\Services\Password\PasswordService;
 use Vendor\LaravelAuthentication\Support\AuthenticationConfig;
+use Vendor\LaravelAuthentication\Support\RouteConfig;
 
 /**
  * Service managing user registration, data persistence, hashing, and event dispatching.
@@ -83,6 +87,10 @@ class RegistrationService implements RegistrationServiceInterface
             }
         });
 
+        if ($this->config->isEmailVerificationRequired() && $this->config->isRegistrationVerificationEmailEnabled()) {
+            $this->dispatchVerificationEmail($user, $data->email);
+        }
+
         $this->events->dispatch(new UserRegistered($user, $context));
 
         $this->auditService->logEvent(
@@ -94,5 +102,40 @@ class RegistrationService implements RegistrationServiceInterface
         );
 
         return $user;
+    }
+
+    protected function dispatchVerificationEmail(Model&Authenticatable $user, string $email): void
+    {
+        $ttlMinutes = $this->config->getEmailVerificationTtlMinutes();
+        $router = app('router');
+        $routeName = RouteConfig::name('verification.verify');
+        $targetRoute = $router->has($routeName)
+            ? $routeName
+            : ($router->has('verification.verify') ? 'verification.verify' : null);
+
+        $verificationUrl = $targetRoute !== null
+            ? URL::temporarySignedRoute(
+                $targetRoute,
+                now()->addMinutes($ttlMinutes),
+                [
+                    'id'   => $user->getKey(),
+                    'hash' => sha1($email),
+                ]
+            )
+            : url('/email/verify/' . $user->getKey() . '/' . sha1($email));
+
+        $mailable = new EmailVerificationMail($verificationUrl, $ttlMinutes, $user);
+
+        if ($this->config->isMailQueueEnabled()) {
+            if ($queueConnection = $this->config->getMailQueueConnection()) {
+                $mailable->onConnection($queueConnection);
+            }
+            if ($queueName = $this->config->getMailQueueName()) {
+                $mailable->onQueue($queueName);
+            }
+            Mail::to($email)->queue($mailable);
+        } else {
+            Mail::to($email)->send($mailable);
+        }
     }
 }

@@ -72,6 +72,7 @@ class ApiUserPayloadSanitizationTest extends TestCase
             'email'    => 'apilogin@example.com',
             'password' => Hash::make($password),
         ]);
+        $user->markEmailAsVerified();
         $hash = $user->password;
 
         $response = $this->postJson('/api/v1/auth/login', [
@@ -102,6 +103,7 @@ class ApiUserPayloadSanitizationTest extends TestCase
             'email'    => 'otpuser@example.com',
             'password' => Hash::make($password),
         ]);
+        $user->markEmailAsVerified();
         $hash = $user->password;
 
         // Generate OTP via service (bypass HTTP throttle complexity)

@@ -82,4 +82,44 @@ abstract class TestCase extends OrchestraTestCase
             $table->timestamps();
         });
     }
+
+    /**
+     * Generate an EC P-256 key pair for WebAuthn tests, falling back to an
+     * explicit temporary OpenSSL config when Windows PHP lacks OPENSSL_CONF.
+     */
+    protected function generateEcKeyPair(): \OpenSSLAsymmetricKey
+    {
+        $options = [
+            'curve_name'       => 'prime256v1',
+            'private_key_type' => OPENSSL_KEYTYPE_EC,
+        ];
+
+        $key = @openssl_pkey_new($options);
+        if ($key !== false) {
+            return $key;
+        }
+
+        while (openssl_error_string() !== false) {
+            // Drain stale OpenSSL error queue entries from missing default config.
+        }
+
+        $tmpConfig = tempnam(sys_get_temp_dir(), 'auth_openssl_');
+        if ($tmpConfig !== false) {
+            try {
+                file_put_contents($tmpConfig, '');
+                $key = @openssl_pkey_new($options + ['config' => $tmpConfig]);
+                while (openssl_error_string() !== false) {
+                }
+            } finally {
+                @unlink($tmpConfig);
+            }
+        }
+
+        $this->assertNotFalse(
+            $key,
+            'OpenSSL EC key generation is required for passkey verification tests. Check OPENSSL_CONF and the OpenSSL installation.'
+        );
+
+        return $key;
+    }
 }

@@ -12,9 +12,12 @@ use Vendor\LaravelAuthentication\Support\AuthenticationConfig;
  *
  * @property int $id
  * @property string $user_identifier
+ * @property string $scope
  * @property int $failed_attempts
  * @property \Illuminate\Support\Carbon|null $locked_until
  * @property \Illuminate\Support\Carbon|null $last_failure_at
+ * @property string|null $reason
+ * @property int $escalation_count
  * @property \Illuminate\Support\Carbon|null $created_at
  * @property \Illuminate\Support\Carbon|null $updated_at
  */
@@ -22,9 +25,12 @@ class AccountLockout extends Model
 {
     protected $fillable = [
         'user_identifier',
+        'scope',
         'failed_attempts',
         'locked_until',
         'last_failure_at',
+        'reason',
+        'escalation_count',
     ];
 
     public function getTable(): string
@@ -38,9 +44,10 @@ class AccountLockout extends Model
      * @var array<string, string>
      */
     protected $casts = [
-        'failed_attempts' => 'integer',
-        'locked_until'    => 'datetime',
-        'last_failure_at' => 'datetime',
+        'failed_attempts'  => 'integer',
+        'locked_until'     => 'datetime',
+        'last_failure_at'  => 'datetime',
+        'escalation_count' => 'integer',
     ];
 
     /**

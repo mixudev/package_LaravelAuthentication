@@ -121,6 +121,7 @@ class AccountLockService
                 // very first failure twice and lock the account one attempt early.
                 $created = new AccountLockout([
                     'user_identifier' => $userIdentifier,
+                    'scope'           => 'login',
                     'failed_attempts' => 1,
                     'last_failure_at' => Carbon::now(),
                 ]);
@@ -208,12 +209,16 @@ class AccountLockService
         // freshly-authenticated user is not blocked by a stale cache entry.
         Cache::forget($this->shadowKey($user));
 
-        AccountLockout::where('user_identifier', $this->identifierFor($user))->delete();
+        AccountLockout::where('user_identifier', $this->identifierFor($user))
+            ->where('scope', 'login')
+            ->delete();
     }
 
     protected function findRecord(Authenticatable $user): ?AccountLockout
     {
-        return AccountLockout::where('user_identifier', $this->identifierFor($user))->first();
+        return AccountLockout::where('user_identifier', $this->identifierFor($user))
+            ->where('scope', 'login')
+            ->first();
     }
 
     /**
@@ -227,6 +232,7 @@ class AccountLockService
     {
         $record = AccountLockout::query()
             ->where('user_identifier', $userIdentifier)
+            ->where('scope', 'login')
             ->lockForUpdate()
             ->first();
 

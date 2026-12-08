@@ -23,6 +23,7 @@ class CustomStrategyExtensionTest extends TestCase
             'employee_id' => 'EMP-8849',
             'password'    => Hash::make('EmployeeSecret123!'),
         ]);
+        $user->markEmailAsVerified();
 
         /** @var AuthenticationStrategyRegistry $registry */
         $registry = app(AuthenticationStrategyRegistry::class);

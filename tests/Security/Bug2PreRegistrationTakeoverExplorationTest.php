@@ -364,7 +364,7 @@ final class Bug2PreRegistrationTakeoverExplorationTest extends TestCase
         }
 
         foreach ($transport->messages() as $message) {
-            foreach ($message->getTo() as $address) {
+            foreach ($message->getEnvelope()->getRecipients() as $address) {
                 if ((string) $address->getAddress() === $email) {
                     $count++;
                     continue 2;
@@ -423,7 +423,7 @@ final class Bug2PreRegistrationTakeoverExplorationTest extends TestCase
             app(AccountLockService::class),
         ];
 
-        return new class (...$deps) extends SocialAuthService {
+        return new class (...[...$deps, $driver]) extends SocialAuthService {
             public function __construct(
                 \Vendor\LaravelAuthentication\Contracts\CredentialResolverInterface $resolver,
                 \Illuminate\Contracts\Events\Dispatcher $events,

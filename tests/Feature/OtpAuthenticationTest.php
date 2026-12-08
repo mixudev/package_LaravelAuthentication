@@ -26,6 +26,7 @@ class OtpAuthenticationTest extends TestCase
             'email'    => 'alice@example.com',
             'password' => Hash::make('secret123'),
         ]);
+        $user->markEmailAsVerified();
 
         /** @var OtpServiceInterface $otpService */
         $otpService = app(OtpServiceInterface::class);

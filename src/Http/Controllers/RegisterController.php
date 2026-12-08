@@ -77,12 +77,17 @@ class RegisterController extends Controller
             ]);
         }
 
-        // Auto-login user if configured
-        if ($this->config->shouldAutoLoginOnRegister()) {
+        // Auto-login user only if configured AND email verification is not required
+        if ($this->config->shouldAutoLoginOnRegister() && !$this->config->isEmailVerificationRequired()) {
             $guard = $this->auth->guard($context->guard);
             if ($guard instanceof StatefulGuard && $request->hasSession()) {
                 $this->sessionSecurity->loginUser($guard, $user, false, $request);
             }
+        }
+
+        if ($this->config->isEmailVerificationRequired()) {
+            return redirect()->route(\Vendor\LaravelAuthentication\Support\RouteConfig::name('login'))
+                ->with('status', (string) __('authentication::messages.registered'));
         }
 
         return redirect()->intended($this->config->getRedirect('register', '/dashboard'))
@@ -106,13 +111,17 @@ class RegisterController extends Controller
 
         try {
             $user = $this->registrationService->register($dto, $context);
-            $token = $this->tokenManager->createToken($user, 'registration_token');
+            $requiresVerification = $this->config->isEmailVerificationRequired();
+            $token = $requiresVerification
+                ? null
+                : $this->tokenManager->createToken($user, 'registration_token');
 
             return response()->json([
-                'status'  => 'success',
-                'message' => (string) __('authentication::messages.registered'),
-                'user'    => SafeUserPresenter::present($user),
-                'token'   => $token,
+                'status'                      => 'success',
+                'message'                     => (string) __('authentication::messages.registered'),
+                'user'                        => SafeUserPresenter::present($user),
+                'token'                       => $token,
+                'requires_email_verification' => $requiresVerification,
             ], 201);
         } catch (AuthenticationThrottledException $e) {
             return response()->json([

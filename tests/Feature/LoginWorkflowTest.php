@@ -28,6 +28,7 @@ class LoginWorkflowTest extends TestCase
             'email'    => 'alice@example.com',
             'password' => Hash::make('Password123!'),
         ]);
+        $user->markEmailAsVerified();
 
         /** @var AuthenticationServiceInterface $service */
         $service = app(AuthenticationServiceInterface::class);
@@ -52,6 +53,7 @@ class LoginWorkflowTest extends TestCase
             'email'    => 'bob@example.com',
             'password' => Hash::make('BobSecret123!'),
         ]);
+        $user->markEmailAsVerified();
 
         /** @var AuthenticationServiceInterface $service */
         $service = app(AuthenticationServiceInterface::class);

@@ -76,11 +76,7 @@ class PasskeyAuthenticationTest extends TestCase
         $challenge = $options->challenge;
 
         // Generate genuine EC key pair
-        $ecKey = openssl_pkey_new([
-            'curve_name'       => 'prime256v1',
-            'private_key_type' => OPENSSL_KEYTYPE_EC,
-        ]);
-        $this->assertNotFalse($ecKey, 'OpenSSL EC key generation is required for passkey verification tests. Check OPENSSL_CONF and the OpenSSL installation.');
+        $ecKey = $this->generateEcKeyPair();
         $details = openssl_pkey_get_details($ecKey);
         $this->assertIsArray($details);
         $publicKeyPem = $details['key'];
@@ -155,8 +151,7 @@ class PasskeyAuthenticationTest extends TestCase
 
     public function test_can_list_and_delete_passkeys(): void
     {
-        $ecKey = openssl_pkey_new(['curve_name' => 'prime256v1', 'private_key_type' => OPENSSL_KEYTYPE_EC]);
-        $this->assertNotFalse($ecKey, 'OpenSSL EC key generation is required for passkey verification tests. Check OPENSSL_CONF and the OpenSSL installation.');
+        $ecKey = $this->generateEcKeyPair();
         $details = openssl_pkey_get_details($ecKey);
         $this->assertIsArray($details);
 

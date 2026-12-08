@@ -51,6 +51,7 @@ class EventIntegrityTest extends TestCase
             'email'    => 'eve@example.com',
             'password' => Hash::make('SecurePassword1!'),
         ]);
+        $this->user->markEmailAsVerified();
     }
 
     // ---------------------------------------------------------------

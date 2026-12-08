@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Vendor\LaravelAuthentication\Services\Otp;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Events\Dispatcher;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use SensitiveParameter;
 use Vendor\LaravelAuthentication\Contracts\AuditLoggerInterface;
@@ -45,7 +48,7 @@ class OtpService implements OtpServiceInterface
     public function isThrottled(string $identifier, AuthenticationContext $context): bool
     {
         $throttleKey = $this->getThrottleKey($identifier);
-        return $this->cache->has($throttleKey);
+        return $this->budgetCache()->has($throttleKey);
     }
 
     public function generate(string $identifier, AuthenticationContext $context): string
@@ -91,9 +94,9 @@ class OtpService implements OtpServiceInterface
         // and preserve the existing counter, preventing reset-to-zero race
         $this->cache->add($cacheKey . ':attempts', 0, now()->addMinutes($expiryMinutes));
 
-        // Set cooldown throttle key
+        // Set cooldown throttle key on durable budget cache store
         $throttleSeconds = $this->config->getOtpThrottleSeconds();
-        $this->cache->put($this->getThrottleKey($normalized), true, now()->addSeconds($throttleSeconds));
+        $this->budgetCache()->put($this->getThrottleKey($normalized), true, now()->addSeconds($throttleSeconds));
 
         // Hit the composite request bucket on every successful generate
         $this->rateLimiter->hit('otp_request', $normalized, $context->ipAddress, $context->clientId);
@@ -107,10 +110,14 @@ class OtpService implements OtpServiceInterface
         // regardless of whether user exists. This prevents user enumeration while
         // allowing legitimate users to receive codes. Non-email identifiers (username)
         // are ignored to prevent spam. The email view does not disclose account existence.
-        $shouldSendEmail = filter_var($normalized, FILTER_VALIDATE_EMAIL);
+        $shouldSendEmail = filter_var($normalized, FILTER_VALIDATE_EMAIL) !== false;
+        $emailDispatched = false;
 
-        if ($shouldSendEmail) {
-            $this->dispatchOtpEmail($user, $normalized, $code, $expiryMinutes);
+        if ($shouldSendEmail && (bool) config('authentication.features.otp.send_email', true)) {
+            if ($this->consumeSendBudgets($normalized, $context)) {
+                $this->dispatchOtpEmail($user, $normalized, $code, $expiryMinutes);
+                $emailDispatched = true;
+            }
         }
 
         // Dispatch framework event only if user exists (for internal hooks)
@@ -123,7 +130,7 @@ class OtpService implements OtpServiceInterface
             $normalized,
             $context,
             null,
-            ['action' => 'otp_generated', 'email_sent' => $shouldSendEmail]
+            ['action' => 'otp_generated', 'email_sent' => $emailDispatched]
         );
 
         return $code;
@@ -283,7 +290,7 @@ class OtpService implements OtpServiceInterface
         // Successfully verified: Invalidate immediately to prevent reuse
         $this->cache->forget($cacheKey);
         $this->cache->forget($cacheKey . ':attempts');
-        $this->cache->forget($this->getThrottleKey($normalized));
+        $this->budgetCache()->forget($this->getThrottleKey($normalized));
         $this->rateLimiter->clear('otp_verify', $normalized, $context->ipAddress, $context->clientId);
 
         $emailCol = $this->config->getIdentifierColumn('email');
@@ -291,6 +298,18 @@ class OtpService implements OtpServiceInterface
         $user = $this->resolver->resolveByColumns([$emailCol, $usernameCol], $normalized);
 
         if ($user !== null) {
+            if ($this->config->isEmailVerificationRequired() && !$this->isUserEmailVerified($user)) {
+                $this->auditService->logEvent(
+                    SecurityEventType::OTP_FAILED,
+                    $normalized,
+                    $context,
+                    null,
+                    ['reason' => 'email_unverified']
+                );
+
+                throw new InvalidCredentialsException((string) __('authentication::messages.otp_expired_or_invalid'));
+            }
+
             $this->events->dispatch(new OtpVerified($user, $normalized, $context));
 
             $this->auditService->logEvent(
@@ -303,6 +322,84 @@ class OtpService implements OtpServiceInterface
         }
 
         return $user;
+    }
+
+    /**
+     * Atomically consume per-recipient-domain and platform-wide OTP send budgets.
+     *
+     * Returns true when the send is within budget; returns false and records an
+     * audit event when either budget is exceeded so the caller can suppress
+     * mail dispatch without altering the HTTP response or leaking enumeration state.
+     */
+    protected function consumeSendBudgets(string $normalizedEmail, AuthenticationContext $context): bool
+    {
+        $budgets = $this->config->getOtpSendBudgets();
+        $cache = $this->budgetCache();
+
+        $domain = substr(strrchr($normalizedEmail, '@') ?: '', 1);
+        $domainMax = $budgets['domain']['max'];
+        $domainWindow = $budgets['domain']['window_minutes'];
+
+        if ($domain !== '' && $domainMax > 0) {
+            $domainKey = 'auth_otp_domain|' . hash('sha256', $domain);
+            $cache->add($domainKey, 0, now()->addMinutes($domainWindow));
+            $domainCount = (int) $cache->increment($domainKey);
+
+            if ($domainCount > $domainMax) {
+                $this->auditService->logEvent(
+                    SecurityEventType::OTP_BUDGET_EXCEEDED,
+                    $normalizedEmail,
+                    $context,
+                    null,
+                    ['scope' => 'domain', 'count' => $domainCount, 'max' => $domainMax]
+                );
+
+                return false;
+            }
+        }
+
+        $globalMax = $budgets['global']['max'];
+        $globalWindow = $budgets['global']['window_minutes'];
+
+        if ($globalMax > 0) {
+            $globalKey = 'auth_otp_global_send';
+            $cache->add($globalKey, 0, now()->addMinutes($globalWindow));
+            $globalCount = (int) $cache->increment($globalKey);
+
+            if ($globalCount > $globalMax) {
+                $this->auditService->logEvent(
+                    SecurityEventType::OTP_BUDGET_EXCEEDED,
+                    $normalizedEmail,
+                    $context,
+                    null,
+                    ['scope' => 'global', 'count' => $globalCount, 'max' => $globalMax]
+                );
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    protected function budgetCache(): CacheRepository
+    {
+        $store = $this->config->getOtpSendBudgets()['cache_store'];
+
+        return $store !== null ? Cache::store($store) : $this->cache;
+    }
+
+    private function isUserEmailVerified(Authenticatable $user): bool
+    {
+        if ($user instanceof MustVerifyEmail) {
+            return $user->hasVerifiedEmail();
+        }
+
+        if ($user instanceof Model) {
+            return $user->getAttribute('email_verified_at') !== null;
+        }
+
+        return true;
     }
 
     protected function getCacheKey(string $identifier): string

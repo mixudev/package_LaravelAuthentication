@@ -46,6 +46,7 @@ use Vendor\LaravelAuthentication\Services\Session\SessionManagerService;
 use Vendor\LaravelAuthentication\Services\Session\SessionSecurityService;
 use Vendor\LaravelAuthentication\Services\Social\SocialAuthService;
 use Vendor\LaravelAuthentication\Services\TwoFactor\TotpService;
+use Vendor\LaravelAuthentication\Services\TwoFactor\TwoFactorLockoutService;
 use Vendor\LaravelAuthentication\Services\TwoFactor\TwoFactorService;
 use Vendor\LaravelAuthentication\Support\AuthenticationConfig;
 use Vendor\LaravelAuthentication\Support\AuthenticationStrategyRegistry;
@@ -115,6 +116,7 @@ class AuthenticationServiceProvider extends ServiceProvider
 
         // 6. Two-Factor Authentication, Passkeys & Password Services
         $this->app->singleton(TotpService::class);
+        $this->app->singleton(TwoFactorLockoutService::class);
         $this->app->singleton(TwoFactorService::class);
         $this->app->singleton(PasskeyService::class);
         $this->app->singleton(PasswordService::class);

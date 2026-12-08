@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Vendor\LaravelAuthentication\Http\Controllers;
 
 use Illuminate\Auth\Events\Verified;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -15,13 +17,15 @@ use Vendor\LaravelAuthentication\Contracts\AuditLoggerInterface;
 use Vendor\LaravelAuthentication\DTO\AuthenticationContext;
 use Vendor\LaravelAuthentication\Enums\SecurityEventType;
 use Vendor\LaravelAuthentication\Events\EmailVerified;
+use Vendor\LaravelAuthentication\Support\AuthenticationConfig;
 use Vendor\LaravelAuthentication\Support\AuthenticationView;
 use Vendor\LaravelAuthentication\Support\RouteConfig;
 
 class EmailVerificationController extends Controller
 {
     public function __construct(
-        private readonly AuditLoggerInterface $auditService
+        private readonly AuditLoggerInterface $auditService,
+        private readonly ?AuthenticationConfig $config = null
     ) {}
 
     public function notice(): View|JsonResponse
@@ -43,32 +47,49 @@ class EmailVerificationController extends Controller
      */
     public function verify(Request $request, string $id, string $hash): RedirectResponse|JsonResponse
     {
-        $user = $request->user();
+        $authUser = $request->user();
 
-        if ($user === null) {
-            return $request->expectsJson()
-                ? response()->json(['message' => (string) __('authentication::messages.unauthenticated')], 401)
-                : redirect()->route(RouteConfig::name('login'));
-        }
-
-        // Pastikan {id} di URL sesuai dengan user yang login
-        if ((string) $user->getKey() !== $id) {
+        if ($authUser !== null && (string) $authUser->getKey() !== $id) {
             abort(403, (string) __('authentication::messages.email_verification_forbidden'));
         }
 
-        // Pastikan {hash} di URL sesuai dengan email user yang login (sama dengan Illuminate\Auth\Middleware\EnsureEmailIsVerified)
-        if (!hash_equals(sha1((string) ($user->getEmailForVerification() ?? '')), $hash)) {
+        $user = $authUser;
+        if ($user === null) {
+            $config = $this->config ?? app(AuthenticationConfig::class);
+            $userModelClass = $config->getUserModel();
+            $user = $userModelClass::find($id);
+        }
+
+        if (!$user instanceof Model || !$user instanceof Authenticatable) {
             abort(403, (string) __('authentication::messages.email_verification_invalid'));
         }
 
-        if ($user->hasVerifiedEmail()) {
-            return $request->expectsJson()
-                ? response()->json(['message' => (string) __('authentication::messages.email_already_verified')])
-                : redirect()->intended('/dashboard?verified=1');
+        $email = $user instanceof MustVerifyEmail
+            ? (string) ($user->getEmailForVerification() ?? '')
+            : (string) ($user->getAttribute('email') ?? '');
+
+        if ($email === '' || !hash_equals(sha1($email), $hash)) {
+            abort(403, (string) __('authentication::messages.email_verification_invalid'));
         }
 
-        if ($user->markEmailAsVerified()) {
-            event(new Verified($user));
+        $alreadyVerified = $user instanceof MustVerifyEmail
+            ? $user->hasVerifiedEmail()
+            : $user->getAttribute('email_verified_at') !== null;
+
+        if ($alreadyVerified) {
+            return $request->expectsJson()
+                ? response()->json(['message' => (string) __('authentication::messages.email_already_verified')])
+                : redirect()->intended($authUser ? '/dashboard?verified=1' : route(RouteConfig::name('login')));
+        }
+
+        $marked = $user instanceof MustVerifyEmail
+            ? $user->markEmailAsVerified()
+            : $user->forceFill(['email_verified_at' => now()])->save();
+
+        if ($marked) {
+            if ($user instanceof MustVerifyEmail) {
+                event(new Verified($user));
+            }
             event(new EmailVerified($user, AuthenticationContext::fromRequest($request)));
 
             $this->auditService->logEvent(
@@ -80,7 +101,8 @@ class EmailVerificationController extends Controller
 
         return $request->expectsJson()
             ? response()->json(['message' => (string) __('authentication::messages.email_verified')])
-            : redirect()->intended('/dashboard?verified=1');
+            : redirect()->intended($authUser ? '/dashboard?verified=1' : route(RouteConfig::name('login')))
+                ->with('status', (string) __('authentication::messages.email_verified'));
     }
 
     public function resend(Request $request): RedirectResponse|JsonResponse

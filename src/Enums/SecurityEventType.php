@@ -16,6 +16,7 @@ enum SecurityEventType: string
     case LOGOUT                      = 'LOGOUT';
     case ACCOUNT_LOCKED              = 'ACCOUNT_LOCKED';
     case ACCOUNT_UNLOCKED            = 'ACCOUNT_UNLOCKED';
+    case TWO_FACTOR_LOCKED           = 'TWO_FACTOR_LOCKED';
     case TWO_FACTOR_DISABLED        = 'TWO_FACTOR_DISABLED';
     case PASSWORD_CHANGED            = 'PASSWORD_CHANGED';
     case PASSWORD_RESET_REQUESTED    = 'PASSWORD_RESET_REQUESTED';
@@ -26,6 +27,8 @@ enum SecurityEventType: string
     case OTP_GENERATED               = 'OTP_GENERATED';
     case OTP_VERIFIED                = 'OTP_VERIFIED';
     case OTP_FAILED                  = 'OTP_FAILED';
+    case OTP_BUDGET_EXCEEDED         = 'OTP_BUDGET_EXCEEDED';
     case USER_REGISTERED             = 'USER_REGISTERED';
     case SOCIAL_LOGIN                = 'SOCIAL_LOGIN';
+    case SOCIAL_LINK_REJECTED        = 'SOCIAL_LINK_REJECTED';
 }

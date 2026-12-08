@@ -44,6 +44,7 @@ return [
             'sessions'           => 'authentication_sessions',
             'passkeys'           => 'authentication_passkeys',
             'lockouts'           => 'authentication_account_lockouts',
+            'social_identities'  => 'authentication_social_identities',
         ],
     ],
 
@@ -184,6 +185,12 @@ return [
                 // dari user tertentu membanjiri percobaan dari banyak IP — tetap
                 // mengunci per-user, sementara user valid di IP baru tidak diblokir total.
                 'strategy'      => 'composite',
+            ],
+            'two_factor_user' => [
+                'enabled'       => true,
+                'max_attempts'  => 5,
+                'decay_minutes' => 15,
+                'strategy'      => 'identifier',
             ],
             'passkeys' => [
                 'enabled'       => true,
@@ -356,9 +363,11 @@ return [
 
         // Registrasi user baru (Web & API)
         'registration' => [
-            'enabled'                => true,
-            'auto_login_on_register' => false, // Langsung login setelah daftar
-            'require_email_verify'   => true,  // Wajib verifikasi email dulu
+            'enabled'                  => true,
+            'auto_login_on_register'   => false, // Langsung login setelah daftar
+            'require_email_verify'     => true,  // Wajib verifikasi email dulu
+            'verification_email'       => true,  // Kirim tautan verifikasi saat registrasi
+            'verification_ttl_minutes' => 60,    // Masa berlaku tautan verifikasi (menit)
         ],
 
         // Lupa & reset password (Web & API)
@@ -379,6 +388,19 @@ return [
             'send_email'    => true,
             'email_subject' => null, // null = pakai default: '{Nama App} — Kode Verifikasi Masuk (OTP)'
             'email_view'    => 'authentication::emails.otp',
+
+            // Batas agregat pengiriman email OTP (anti open-relay saat rotasi IP/identifier)
+            'send_budgets' => [
+                'domain' => [
+                    'max'            => 50,
+                    'window_minutes' => 5,
+                ],
+                'global' => [
+                    'max'            => 500,
+                    'window_minutes' => 5,
+                ],
+                'cache_store' => null, // null = ikuti default cache store
+            ],
         ],
 
         // Multi-Factor Authentication (MFA / 2FA TOTP RFC 6238 & Backup Codes)
@@ -389,6 +411,15 @@ return [
             'window'              => 1, // Clock drift tolerance (+-1 step = +-30s)
             'backup_codes_count'  => 8,
             'issuer'              => env('APP_NAME', 'Laravel'),
+
+            // Budget kegagalan 2FA per-user lintas IP & eskalasi lockout
+            'identifier_global_rate_limit' => true,
+            'user_failure_max_attempts'    => 5,
+            'user_failure_decay_minutes'   => 15,
+            'lockout_threshold'            => 10,
+            'lockout_minutes'              => 15,
+            'lockout_escalation_factor'    => 2,
+            'lockout_max_minutes'          => 1440,
 
             // Fitur Remember This Device untuk bypass 2FA pada perangkat terpercaya
             'trust_device' => [
@@ -419,9 +450,12 @@ return [
 
         // Login sosial / OAuth via Laravel Socialite (Web & API)
         'social' => [
-            'enabled'       => true,
-            'auto_register' => false, // Buat user baru otomatis jika belum terdaftar
-            'strict_email_verification' => true, // Tolak pengaitan akun lokal jika OAuth provider tidak mengonfirmasi email_verified
+            'enabled'                           => true,
+            'auto_register'                     => false, // Buat user baru otomatis jika belum terdaftar
+            'strict_email_verification'         => true,  // Tolak pengaitan akun lokal jika OAuth provider tidak mengonfirmasi email_verified
+            'link_requires_verified_local_email' => true, // Wajib email lokal terverifikasi sebelum menautkan provider
+            'explicit_link_flow'                => true,  // Wajib alur konfirmasi penautan eksplisit untuk akun lokal yang belum tertaut
+            'link_token_ttl_minutes'            => 30,    // Masa berlaku token konfirmasi penautan (menit)
 
             'providers' => [
                 'google' => [

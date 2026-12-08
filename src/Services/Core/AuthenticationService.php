@@ -6,9 +6,11 @@ namespace Vendor\LaravelAuthentication\Services\Core;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Hashing\Hasher;
+use Illuminate\Database\Eloquent\Model;
 use Vendor\LaravelAuthentication\Contracts\AuthenticationServiceInterface;
 use Vendor\LaravelAuthentication\Contracts\AuthenticationStrategyInterface;
 use Vendor\LaravelAuthentication\Contracts\TokenManagerInterface;
@@ -139,8 +141,27 @@ class AuthenticationService implements AuthenticationServiceInterface
             );
         }
 
-        // Fail Case: Invalid credentials or non-existent user (Identical timing / response for User Enumeration Defense)
-        if (!$isValid || $user === null) {
+        // Fail Case: Invalid credentials, non-existent user, or unverified email when required
+        // (Identical timing / response for User Enumeration Defense)
+        $isUnverified = $user !== null
+            && $this->config->isEmailVerificationRequired()
+            && !$this->isUserEmailVerified($user);
+
+        if (!$isValid || $user === null || $isUnverified) {
+            if ($isUnverified && $isValid) {
+                $this->abusePolicy->recordFailure($data, $context);
+                $this->events->dispatch(new LoginFailed($data->identifier, $context, 'Email unverified', $user));
+                $this->auditService->logEvent(
+                    SecurityEventType::LOGIN_FAILURE,
+                    $data->identifier,
+                    $context,
+                    AuthenticationResult::failed(AuthenticationStatus::INVALID_CREDENTIALS),
+                    ['reason' => 'email_unverified']
+                );
+
+                throw new InvalidCredentialsException();
+            }
+
             // Record failure in multi-dimensional abuse policy before checking lockout
             $this->abusePolicy->recordFailure($data, $context);
 
@@ -266,5 +287,18 @@ class AuthenticationService implements AuthenticationServiceInterface
         }
 
         return $this->strategyRegistry->get($strategyName);
+    }
+
+    private function isUserEmailVerified(Authenticatable $user): bool
+    {
+        if ($user instanceof MustVerifyEmail) {
+            return $user->hasVerifiedEmail();
+        }
+
+        if ($user instanceof Model) {
+            return $user->getAttribute('email_verified_at') !== null;
+        }
+
+        return true;
     }
 }

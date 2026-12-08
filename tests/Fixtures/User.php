@@ -52,7 +52,7 @@ class User extends Model implements Authenticatable, CanResetPasswordContract, M
 
     public function sendEmailVerificationNotification(): void
     {
-        // Mock notification send
+        $this->notify(new \Illuminate\Auth\Notifications\VerifyEmail());
     }
 
     public function getEmailForVerification(): string

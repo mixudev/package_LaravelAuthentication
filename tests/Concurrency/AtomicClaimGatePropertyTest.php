@@ -44,12 +44,13 @@ final class AtomicClaimGatePropertyTest extends TestCase
 
         $service = app(OtpService::class);
         $identifier = 'gate-property@example.com';
-        User::create([
+        $user = User::create([
             'name' => 'Gate Property',
             'username' => 'gateproperty',
             'email' => $identifier,
             'password' => Hash::make('SecretPass123!'),
         ]);
+        $user->markEmailAsVerified();
         $context = $this->context();
 
         $code = $service->generate($identifier, $context);

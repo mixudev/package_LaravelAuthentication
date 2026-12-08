@@ -97,6 +97,7 @@ class ComprehensiveSecurityRemediationTest extends TestCase
             'email'    => 'bob2fa@example.com',
             'password' => bcrypt('Password123!'),
         ]);
+        $user->markEmailAsVerified();
 
         // Enable 2FA on Bob's account
         $twoFactorService = app(TwoFactorService::class);

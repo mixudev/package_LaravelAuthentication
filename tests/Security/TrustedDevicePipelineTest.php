@@ -48,6 +48,7 @@ class TrustedDevicePipelineTest extends TestCase
             'email'    => 'trustpipe@example.com',
             'password' => Hash::make('SuperSecret123!'),
         ]);
+        $this->user->markEmailAsVerified();
 
         // Confirm 2FA for the user (isEnabledFor requires isConfirmed)
         TwoFactorAuthentication::create([

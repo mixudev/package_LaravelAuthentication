@@ -186,4 +186,42 @@ class SocialAuthController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Confirm explicit social provider linking from signed confirmation link.
+     */
+    public function confirmLink(Request $request): RedirectResponse|JsonResponse
+    {
+        $token = (string) $request->input('token', $request->query('token', ''));
+        if ($token === '') {
+            return $request->expectsJson()
+                ? response()->json(['status' => 'error', 'message' => (string) __('authentication::messages.social_link_invalid')], 422)
+                : redirect()->route(RouteConfig::name('login'))
+                    ->withErrors(['identifier' => (string) __('authentication::messages.social_link_invalid')]);
+        }
+
+        $context = AuthenticationContext::fromRequest($request);
+
+        try {
+            if (!method_exists($this->socialAuthService, 'confirmLink')) {
+                throw new AuthenticationException((string) __('authentication::messages.social_link_invalid'));
+            }
+
+            $user = $this->socialAuthService->confirmLink($token, $context);
+
+            return $request->expectsJson()
+                ? response()->json([
+                    'status'  => 'success',
+                    'message' => (string) __('authentication::messages.social_link_confirmed', ['provider' => 'Social']),
+                    'user'    => SafeUserPresenter::present($user),
+                ])
+                : redirect()->route(RouteConfig::name('login'))
+                    ->with('status', (string) __('authentication::messages.social_link_confirmed', ['provider' => 'Social']));
+        } catch (AuthenticationException $e) {
+            return $request->expectsJson()
+                ? response()->json(['status' => 'error', 'message' => (string) __('authentication::messages.social_link_invalid')], 422)
+                : redirect()->route(RouteConfig::name('login'))
+                    ->withErrors(['identifier' => (string) __('authentication::messages.social_link_invalid')]);
+        }
+    }
 }

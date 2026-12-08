@@ -5,10 +5,16 @@ declare(strict_types=1);
 namespace Vendor\LaravelAuthentication\Services\Social;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Hashing\Hasher;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
+use SensitiveParameter;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Vendor\LaravelAuthentication\Contracts\CredentialResolverInterface;
 use Vendor\LaravelAuthentication\Contracts\SocialAuthServiceInterface;
@@ -18,25 +24,35 @@ use Vendor\LaravelAuthentication\Events\LoginSucceeded;
 use Vendor\LaravelAuthentication\Exceptions\AccountLockedException;
 use Vendor\LaravelAuthentication\Exceptions\AuthenticationConfigurationException;
 use Vendor\LaravelAuthentication\Exceptions\AuthenticationException;
+use Vendor\LaravelAuthentication\Mail\SocialLinkConfirmationMail;
+use Vendor\LaravelAuthentication\Models\SocialIdentity;
 use Vendor\LaravelAuthentication\Services\Security\AccountLockService;
 use Vendor\LaravelAuthentication\Contracts\AuditLoggerInterface;
 use Vendor\LaravelAuthentication\Support\AuthenticationConfig;
 use Vendor\LaravelAuthentication\Support\CircuitBreaker;
 use Vendor\LaravelAuthentication\Support\CircuitBreakerOpenException;
+use Vendor\LaravelAuthentication\Support\RouteConfig;
 
 /**
  * Service managing OAuth 2.0 / Social authentication flows via Laravel Socialite.
  */
 class SocialAuthService implements SocialAuthServiceInterface
 {
+    private const LINK_CACHE_PREFIX = 'social.link.';
+
+    private readonly CacheRepository $cache;
+
     public function __construct(
         private readonly CredentialResolverInterface $resolver,
         private readonly Dispatcher $events,
         private readonly Hasher $hasher,
         private readonly AuditLoggerInterface $auditService,
         private readonly AuthenticationConfig $config,
-        private readonly AccountLockService $lockService
-    ) {}
+        private readonly AccountLockService $lockService,
+        ?CacheRepository $cache = null
+    ) {
+        $this->cache = $cache ?? app(CacheRepository::class);
+    }
 
     public function isEnabled(): bool
     {
@@ -147,8 +163,33 @@ class SocialAuthService implements SocialAuthServiceInterface
             throw new AuthenticationException("Unable to confirm the verified status of the email address from [{$provider}].");
         }
 
+        $providerUserId = $this->extractProviderUserId($socialUser, $raw ?? []);
         $emailCol = $this->config->getIdentifierColumn('email');
-        $user = $this->resolver->resolveByColumn($emailCol, $email);
+
+        // 1. Prefer explicit provider-identity binding over bare email matching.
+        $user = null;
+        $linkedIdentity = false;
+        if ($providerUserId !== null) {
+            /** @var SocialIdentity|null $identity */
+            $identity = SocialIdentity::query()
+                ->where('provider', $provider)
+                ->where('provider_user_id', $providerUserId)
+                ->first();
+
+            if ($identity !== null) {
+                $userModelClass = $this->config->getUserModel();
+                $resolved = $userModelClass::find($identity->user_id);
+                if (!$resolved instanceof Authenticatable) {
+                    throw new AuthenticationException("Linked account for [{$provider}] could not be resolved.");
+                }
+                $user = $resolved;
+                $linkedIdentity = true;
+            }
+        }
+
+        if (!$linkedIdentity) {
+            $user = $this->resolver->resolveByColumn($emailCol, $email);
+        }
 
         // SEC-CRITICAL: If linking to an existing account, fail-closed if email verification is not confirmed
         // Unless explicitly relaxed via config, linking existing accounts requires confirmed email verification.
@@ -157,33 +198,95 @@ class SocialAuthService implements SocialAuthServiceInterface
             throw new AuthenticationException("Cannot link existing account with unverified email from [{$provider}]. Verified email required.");
         }
 
+        // BUG-2 HARDENING: Never auto-login into an existing unlinked local account by bare email match.
+        // Require locally verified email plus explicit owner confirmation before linking a provider.
+        if ($user !== null && !$linkedIdentity) {
+            $localVerified = $this->isUserEmailVerified($user);
+            $requiresVerifiedLocal = $this->config->doesSocialLinkRequireVerifiedLocalEmail();
+            $explicitLinkFlow = $this->config->isSocialExplicitLinkFlowEnabled();
+
+            if ($explicitLinkFlow || ($requiresVerifiedLocal && !$localVerified)) {
+                $this->auditService->logEvent(
+                    SecurityEventType::SOCIAL_LINK_REJECTED,
+                    $email,
+                    $context,
+                    null,
+                    [
+                        'provider'             => $provider,
+                        'user_id'              => $user->getAuthIdentifier(),
+                        'local_email_verified' => $localVerified,
+                    ]
+                );
+
+                if ($localVerified && $emailVerified === true && $providerUserId !== null) {
+                    $this->dispatchLinkConfirmation($user, $email, $provider, $providerUserId);
+                }
+
+                throw new AuthenticationException(
+                    (string) __('authentication::messages.social_link_confirmation_required', ['provider' => ucfirst($provider)])
+                );
+            }
+        }
+
         if ($user === null) {
             if (!$this->config->isSocialAutoRegisterEnabled()) {
                 throw new AuthenticationException("No account linked to email [{$email}]. Registration is required.");
             }
 
-            // Automatically create local user record. createOrFirst() attempts the
-            // insert before deciding that the row is absent, then re-reads the winner
-            // on a unique-constraint race. A prior resolveByColumn() + save() allowed
-            // two concurrent callbacks for the same new email to both pass the lookup.
+            // Automatically create local user record and social identity link atomically.
             $userModelClass = $this->config->getUserModel();
-            $userQuery = $userModelClass::query();
             $passwordCol = $this->config->getIdentifierColumn('password');
 
             $payload = [
-                'name'         => $name ?: 'OAuth User',
-                $passwordCol   => $this->hasher->make(Str::random(32)),
+                'name'       => $name ?: 'OAuth User',
+                $passwordCol => $this->hasher->make(Str::random(32)),
             ];
 
             /** @var Model&Authenticatable $user */
-            $user = $userQuery->createOrFirst([$emailCol => $email], $payload);
+            $user = DB::transaction(function () use ($userModelClass, $emailCol, $email, $payload, $emailVerified, $provider, $providerUserId) {
+                /** @var Model&Authenticatable $created */
+                $created = $userModelClass::query()->createOrFirst([$emailCol => $email], $payload);
 
-            // Only mark a column that the host model explicitly allows. The returned
-            // winner from a create race must not be overwritten by this callback.
-            if ($emailVerified === true && method_exists($user, 'hasCast') && $user->isFillable('email_verified_at') && $user->getAttribute('email_verified_at') === null) {
-                $user->forceFill(['email_verified_at' => now()])->save();
-            } elseif ($emailVerified === true && in_array('email_verified_at', $user->getFillable(), true) && $user->getAttribute('email_verified_at') === null) {
-                $user->forceFill(['email_verified_at' => now()])->save();
+                // If a concurrent non-social registration won the race, refuse implicit takeover.
+                if (!$created->wasRecentlyCreated) {
+                    return $created;
+                }
+
+                if ($emailVerified === true && $created->getAttribute('email_verified_at') === null) {
+                    if ($created instanceof MustVerifyEmail) {
+                        $created->markEmailAsVerified();
+                    } else {
+                        $created->forceFill(['email_verified_at' => now()])->save();
+                    }
+                }
+
+                if ($providerUserId !== null) {
+                    SocialIdentity::query()->firstOrCreate(
+                        [
+                            'provider'         => $provider,
+                            'provider_user_id' => $providerUserId,
+                        ],
+                        [
+                            'user_id' => $created->getAuthIdentifier(),
+                        ]
+                    );
+                }
+
+                return $created;
+            });
+
+            if (!$user->wasRecentlyCreated && ($this->config->isSocialExplicitLinkFlowEnabled() || ($this->config->doesSocialLinkRequireVerifiedLocalEmail() && !$this->isUserEmailVerified($user)))) {
+                $this->auditService->logEvent(
+                    SecurityEventType::SOCIAL_LINK_REJECTED,
+                    $email,
+                    $context,
+                    null,
+                    ['provider' => $provider, 'user_id' => $user->getAuthIdentifier(), 'reason' => 'create_race_unlinked']
+                );
+
+                throw new AuthenticationException(
+                    (string) __('authentication::messages.social_link_confirmation_required', ['provider' => ucfirst($provider)])
+                );
             }
         }
 
@@ -196,11 +299,10 @@ class SocialAuthService implements SocialAuthServiceInterface
         $this->events->dispatch(new LoginSucceeded($user, $context, "social_{$provider}"));
 
         // HIGH-07 MITIGATION: Log provider for cross-provider account link detection
-        // Future enhancement: add oauth_provider column + explicit consent flow
         $metadata = [
-            'provider' => $provider,
-            'action' => 'social_login',
-            'user_id' => $user->getAuthIdentifier(),
+            'provider'       => $provider,
+            'action'         => 'social_login',
+            'user_id'        => $user->getAuthIdentifier(),
             'email_verified' => $emailVerified === true ? 'true' : 'unverified_or_null',
         ];
 
@@ -213,5 +315,127 @@ class SocialAuthService implements SocialAuthServiceInterface
         );
 
         return $user;
+    }
+
+    /**
+     * Complete explicit owner-confirmed social identity linking using a single-use token.
+     */
+    public function confirmLink(#[SensitiveParameter] string $token, AuthenticationContext $context): Authenticatable
+    {
+        $key = self::LINK_CACHE_PREFIX . hash('sha256', $token);
+        $ttlMinutes = $this->config->getSocialLinkTokenTtlMinutes();
+
+        if (!$this->cache->add($key . ':consumed', true, now()->addMinutes($ttlMinutes))) {
+            throw new AuthenticationException((string) __('authentication::messages.social_link_invalid'));
+        }
+
+        /** @var array{user_id: int|string, provider: string, provider_user_id: string}|null $payload */
+        $payload = $this->cache->get($key);
+        $this->cache->forget($key);
+
+        if (!is_array($payload) || empty($payload['user_id']) || empty($payload['provider']) || empty($payload['provider_user_id'])) {
+            throw new AuthenticationException((string) __('authentication::messages.social_link_invalid'));
+        }
+
+        $userModelClass = $this->config->getUserModel();
+        $user = $userModelClass::find($payload['user_id']);
+
+        if (!$user instanceof Authenticatable || ($this->config->doesSocialLinkRequireVerifiedLocalEmail() && !$this->isUserEmailVerified($user))) {
+            throw new AuthenticationException((string) __('authentication::messages.social_link_invalid'));
+        }
+
+        if ($this->lockService->isLocked($user)) {
+            throw new AccountLockedException($this->config->getLockoutDurationMinutes());
+        }
+
+        SocialIdentity::query()->firstOrCreate(
+            [
+                'provider'         => (string) $payload['provider'],
+                'provider_user_id' => (string) $payload['provider_user_id'],
+            ],
+            [
+                'user_id' => $user->getAuthIdentifier(),
+            ]
+        );
+
+        $this->auditService->logEvent(
+            SecurityEventType::SOCIAL_LOGIN,
+            (string) $user->getAuthIdentifier(),
+            $context,
+            null,
+            ['action' => 'social_link_confirmed', 'provider' => (string) $payload['provider']]
+        );
+
+        return $user;
+    }
+
+    /**
+     * @param array<string, mixed> $raw
+     */
+    private function extractProviderUserId(object $socialUser, array $raw): ?string
+    {
+        $candidate = null;
+
+        if (method_exists($socialUser, 'getId')) {
+            $candidate = $socialUser->getId();
+        } elseif (isset($socialUser->id)) {
+            $candidate = $socialUser->id;
+        } elseif (isset($raw['sub'])) {
+            $candidate = $raw['sub'];
+        } elseif (isset($raw['id'])) {
+            $candidate = $raw['id'];
+        }
+
+        if (is_scalar($candidate) && (string) $candidate !== '') {
+            return (string) $candidate;
+        }
+
+        return null;
+    }
+
+    private function isUserEmailVerified(Authenticatable $user): bool
+    {
+        if ($user instanceof MustVerifyEmail) {
+            return $user->hasVerifiedEmail();
+        }
+
+        if ($user instanceof Model) {
+            return $user->getAttribute('email_verified_at') !== null;
+        }
+
+        return true;
+    }
+
+    private function dispatchLinkConfirmation(Authenticatable $user, string $email, string $provider, string $providerUserId): void
+    {
+        $ttlMinutes = $this->config->getSocialLinkTokenTtlMinutes();
+        $token = Str::random(64);
+        $key = self::LINK_CACHE_PREFIX . hash('sha256', $token);
+
+        $this->cache->put($key, [
+            'user_id'          => $user->getAuthIdentifier(),
+            'provider'         => $provider,
+            'provider_user_id' => $providerUserId,
+        ], now()->addMinutes($ttlMinutes));
+
+        $router = app('router');
+        $routeName = RouteConfig::name('social.link.confirm');
+        $confirmationUrl = $router->has($routeName)
+            ? URL::temporarySignedRoute($routeName, now()->addMinutes($ttlMinutes), ['token' => $token])
+            : url('/auth/social/link/confirm?token=' . urlencode($token));
+
+        $mailable = new SocialLinkConfirmationMail($provider, $confirmationUrl, $ttlMinutes, $user);
+
+        if ($this->config->isMailQueueEnabled()) {
+            if ($queueConnection = $this->config->getMailQueueConnection()) {
+                $mailable->onConnection($queueConnection);
+            }
+            if ($queueName = $this->config->getMailQueueName()) {
+                $mailable->onQueue($queueName);
+            }
+            Mail::to($email)->queue($mailable);
+        } else {
+            Mail::to($email)->send($mailable);
+        }
     }
 }

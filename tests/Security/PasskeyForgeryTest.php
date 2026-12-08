@@ -37,11 +37,7 @@ class PasskeyForgeryTest extends TestCase
         $this->passkeyService = app(PasskeyService::class);
 
         // Generate genuine EC P-256 key pair for security assertions
-        $res = openssl_pkey_new([
-            'curve_name'       => 'prime256v1',
-            'private_key_type' => OPENSSL_KEYTYPE_EC,
-        ]);
-        $this->assertNotFalse($res, 'OpenSSL EC key generation is required for passkey forgery tests. Check OPENSSL_CONF and the OpenSSL installation.');
+        $res = $this->generateEcKeyPair();
         $this->privateKey = $res;
         $details = openssl_pkey_get_details($res);
         $this->assertIsArray($details);
