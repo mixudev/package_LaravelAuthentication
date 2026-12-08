@@ -215,14 +215,35 @@ class AuthenticationServiceProvider extends ServiceProvider
             ]);
         }
 
-        // Load Migrations automatically if enabled in config
-        if ($this->app['config']->get('authentication.database.load_migrations', true)) {
+        // Load Migrations automatically if package and migrations are enabled in config
+        if (
+            (bool) $this->app['config']->get('authentication.enabled', true)
+            && $this->app['config']->get('authentication.database.load_migrations', true)
+        ) {
             $this->loadMigrationsFrom(__DIR__ . '/../../database/migrations');
         }
 
         // Load Views & Translations namespace
         $this->loadViewsFrom(__DIR__ . '/../../resources/views', 'authentication');
         $this->loadTranslationsFrom(__DIR__ . '/../../resources/lang', 'authentication');
+
+        // Register middleware aliases so host apps can attach package guards
+        // (e.g. ->middleware(['auth:authentication.web']) or in routes config).
+        $router = $this->app->make('router');
+        $router->aliasMiddleware('authentication.enabled', \Vendor\LaravelAuthentication\Http\Middleware\EnsureAuthenticationEnabled::class);
+        $router->aliasMiddleware('authentication.lockout', \Vendor\LaravelAuthentication\Http\Middleware\CheckAccountLockout::class);
+        $router->aliasMiddleware('authentication.session-security', \Vendor\LaravelAuthentication\Http\Middleware\EnsureSessionSecurity::class);
+        $router->aliasMiddleware('authentication.guard', \Vendor\LaravelAuthentication\Http\Middleware\AuthenticateWithCustomGuard::class);
+        // NOTE: alias package-specific (bukan 'password.confirm') agar tidak meng-override
+        // alias bawaan Laravel yang dipakai host app lain.
+        $router->aliasMiddleware('authentication.password-confirm', \Vendor\LaravelAuthentication\Http\Middleware\RequirePasswordConfirmation::class);
+        $router->aliasMiddleware('authentication.throttle', \Vendor\LaravelAuthentication\Http\Middleware\ThrottleAuthenticationRoutes::class);
+
+        // Master switch pure shutdown: when disabled, do not mutate session config,
+        // attach event listeners, register routes, or hook notification URLs.
+        if (! (bool) $this->app['config']->get('authentication.enabled', true)) {
+            return;
+        }
 
         // SEC-12 FIX: Enforce secure session cookie defaults (only when not already configured
         // by the host app — these are safe defaults, never override explicit host choices).
@@ -260,17 +281,6 @@ class AuthenticationServiceProvider extends ServiceProvider
             );
         }
 
-        // Register middleware aliases so host apps can attach package guards
-        // (e.g. ->middleware(['auth:authentication.web']) or in routes config).
-        $router = $this->app->make('router');
-        $router->aliasMiddleware('authentication.lockout', \Vendor\LaravelAuthentication\Http\Middleware\CheckAccountLockout::class);
-        $router->aliasMiddleware('authentication.session-security', \Vendor\LaravelAuthentication\Http\Middleware\EnsureSessionSecurity::class);
-        $router->aliasMiddleware('authentication.guard', \Vendor\LaravelAuthentication\Http\Middleware\AuthenticateWithCustomGuard::class);
-        // NOTE: alias package-specific (bukan 'password.confirm') agar tidak meng-override
-        // alias bawaan Laravel yang dipakai host app lain.
-        $router->aliasMiddleware('authentication.password-confirm', \Vendor\LaravelAuthentication\Http\Middleware\RequirePasswordConfirmation::class);
-        $router->aliasMiddleware('authentication.throttle', \Vendor\LaravelAuthentication\Http\Middleware\ThrottleAuthenticationRoutes::class);
-
         // Register package routes
         $this->registerRoutes();
 
@@ -283,6 +293,10 @@ class AuthenticationServiceProvider extends ServiceProvider
      */
     protected function registerRoutes(): void
     {
+        if (! (bool) config('authentication.enabled', true)) {
+            return;
+        }
+
         if (config('authentication.routes.web.enabled', true)) {
             $this->loadRoutesFrom(__DIR__ . '/../../routes/web.php');
         }
@@ -306,7 +320,7 @@ class AuthenticationServiceProvider extends ServiceProvider
      */
     protected function registerNotificationUrls(): void
     {
-        if (! config('authentication.routes.web.enabled', true)) {
+        if (! (bool) config('authentication.enabled', true) || ! config('authentication.routes.web.enabled', true)) {
             return;
         }
 

@@ -14,6 +14,7 @@ use Illuminate\Validation\ValidationException;
 use Vendor\LaravelAuthentication\Contracts\AuthenticationServiceInterface;
 use Vendor\LaravelAuthentication\DTO\AuthenticationContext;
 use Vendor\LaravelAuthentication\Exceptions\AccountLockedException;
+use Vendor\LaravelAuthentication\Exceptions\AuthenticationException;
 use Vendor\LaravelAuthentication\Exceptions\AuthenticationThrottledException;
 use Vendor\LaravelAuthentication\Exceptions\InvalidCredentialsException;
 use Vendor\LaravelAuthentication\Exceptions\TwoFactorChallengeRequiredException;
@@ -37,6 +38,10 @@ class LoginController extends Controller
      */
     public function showLoginForm(): View|JsonResponse
     {
+        if (! $this->config->isEnabled()) {
+            abort(404, (string) __('authentication::messages.auth_disabled_runtime'));
+        }
+
         // A stale published config can name a view that no longer exists. Falling
         // back to JSON here turns every GET page into "Please authenticate via
         // POST", so the canonical view wins and a genuinely missing view fails
@@ -81,6 +86,8 @@ class LoginController extends Controller
             throw ValidationException::withMessages([
                 'identifier' => [$message ?: (string) __('authentication::messages.invalid_credentials')],
             ]);
+        } catch (AuthenticationException $e) {
+            abort(404, $e->getMessage());
         }
     }
 
@@ -137,6 +144,11 @@ class LoginController extends Controller
                 'status'  => 'invalid_credentials',
                 'message' => (string) __('authentication::messages.invalid_credentials'),
             ], 401);
+        } catch (AuthenticationException $e) {
+            return response()->json([
+                'status'  => 'disabled',
+                'message' => $e->getMessage(),
+            ], 403);
         }
     }
 }

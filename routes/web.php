@@ -5,6 +5,10 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Route;
 use Vendor\LaravelAuthentication\Support\RouteConfig;
 
+if (! (bool) config('authentication.enabled', true)) {
+    return;
+}
+
 /*
 |--------------------------------------------------------------------------
 | Web Routes — Authentication Package
@@ -19,6 +23,7 @@ use Vendor\LaravelAuthentication\Support\RouteConfig;
 */
 
 $webMiddleware = array_values(array_unique(array_merge(
+    ['authentication.enabled'],
     (array) config('authentication.routes.web.middleware', ['web']),
     ['authentication.throttle']
 )));

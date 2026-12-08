@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 
+if (! (bool) config('authentication.enabled', true)) {
+    return;
+}
+
 /*
 |--------------------------------------------------------------------------
 | API Routes — Authentication Package
@@ -18,6 +22,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 $apiMiddleware = array_values(array_unique(array_merge(
+    ['authentication.enabled'],
     (array) config('authentication.routes.api.middleware', ['api']),
     ['authentication.throttle']
 )));

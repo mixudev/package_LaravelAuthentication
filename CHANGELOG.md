@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.39] - 2026-12-08
+
+### Fixed
+
+- **Master Switch Pure Shutdown (`authentication.enabled = false`)**:
+  - `AuthenticationServiceProvider::boot()` now skips migration loading, session cookie default overrides, default audit listeners, route registration, and notification URL callbacks when `authentication.enabled` is `false`.
+  - `routes/web.php` and `routes/api.php` return early without registering any routes when `authentication.enabled` is `false`, preventing path and route-name collisions when a host application defines its own authentication routes.
+  - Added `EnsureAuthenticationEnabled` (`authentication.enabled`) middleware and `LoginController` runtime guards so stale route caches or runtime toggles fail closed.
+  - `AuthenticateWithCustomGuard` (`authentication.guard`) now rejects requests with HTTP 403 (or 403 JSON) when `authentication.enabled` is `false`.
+
 ### Security and Documentation
 
 - Latest local verification: 479 PHPUnit tests pass, with 9 environment-dependent tests skipped; PHPStan Level 8 and Composer audit are clean.
